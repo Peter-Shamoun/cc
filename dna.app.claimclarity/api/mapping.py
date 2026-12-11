@@ -18,6 +18,7 @@ _PLOT_FORMATS = {"$,.2f": "currency", ".1%": "percent"}
 
 _MONEY = re.compile(r"(amount|amt|paid|charge|billed|allowed|balance|revenue|payment|_usd\Z)", re.I)
 _PCT = re.compile(r"(?:\A|_)(rate|pct|percent|percentage|share|ratio)(?:_|\Z)", re.I)
+_COUNT = re.compile(r"(?:\A|_)(units?|count|counts|claims|lines|payments|days|quantity|number|per)(?:_|\Z)", re.I)
 _TIME = re.compile(r"(date|month|week|day|year|quarter|period)", re.I)
 
 
@@ -36,6 +37,8 @@ def column_type(name: str, values: list) -> str:
         is_fraction = all(abs(v) <= 1 for v in numbers)
         if _PCT.search(name):
             return "percent" if is_fraction else "number"
+        if _COUNT.search(name):
+            return "number"
         if _MONEY.search(name) and not (is_fraction and any(v != int(v) for v in numbers)):
             return "currency"
         return "number"
@@ -57,7 +60,10 @@ def _word(w: str, first: bool) -> str:
     return w.capitalize() if first else w.lower()
 
 
-EDI_FIELD_PREFIX = re.compile(r"^(?:(?:n1|nm1|cas|clp|clm|svc|bpr|dtm|dtp|bht)\d*(?:_\d+)?_)(?:pr_)?(?=[a-z])")
+EDI_FIELD_PREFIX = re.compile(
+    r"^(?:n1|nm1|cas|clp|clm|svc|bpr|dtm|dtp|bht|sv1|trn|ref|amt|sbr|hi|lq|moa|stc)\d*_"
+    r"(?:(?=[a-z0-9]{0,2}\d)[a-z0-9]{1,3}_|(?:pr|pe|qc|il|tj|ce|ea|au|abk|dn)_)?(?=[a-z])"
+)
 
 
 def humanize(name: str) -> str:

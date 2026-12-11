@@ -17,6 +17,24 @@ def test_humanize_drops_edi_field_prefixes():
     assert humanize("svc01_2_procedure_code") == "Procedure code"
     assert humanize("clp02_claim_status") == "Claim status"
     assert humanize("dtp472_service_date") == "Service date"
+    assert humanize("sv101_2_procedure_code") == "Procedure code"
+    assert humanize("trn03_payer_id") == "Payer ID"
+    assert humanize("ref_2u_payer_id") == "Payer ID"
+    assert humanize("amt_b6_allowed_amount") == "Allowed amount"
+    assert humanize("nm1_il_insured_id") == "Insured ID"
+    assert humanize("clp04_total_paid") == "Total paid"
+    assert humanize("sbr01_payer_resp_seq") == "Payer resp seq"
+    assert humanize("hi_abk_principal_diagnosis_code") == "Principal diagnosis code"
+    assert humanize("lq_remark_codes") == "Remark codes"
+    assert humanize("moa_remark_codes") == "Remark codes"
+    assert humanize("stc02_status_effective_date") == "Status effective date"
+
+
+def test_humanize_keeps_plain_aliases():
+    assert humanize("amount_paid") == "Amount paid"
+    assert humanize("reference_number") == "Reference number"
+    assert humanize("high_dollar_claims") == "High dollar claims"
+    assert humanize("status") == "Status"
 
 
 def test_lower_label_keeps_acronyms():
