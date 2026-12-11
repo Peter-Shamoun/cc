@@ -105,6 +105,25 @@ def test_the_answer_text_is_written_after_the_full_result_is_returned():
         run.run_command("say", {"text": "again"})
 
 
+def test_a_rate_without_its_two_counts_is_rejected():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    sql = "SELECT n1_pr_payer_name, 0.5 AS denial_rate FROM gold.claim_835 ORDER BY 1"
+    with pytest.raises(ToolError, match="a rate needs its two counts beside it"):
+        run.run_command("answer", {"sql": sql})
+
+
+def test_a_rate_beside_its_two_counts_is_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    sql = ("SELECT n1_pr_payer_name, 1 AS denied_lines, 2 AS all_lines_of_the_code, 0.5 AS denial_rate "
+           "FROM gold.claim_835 ORDER BY 1")
+    assert run.run_command("answer", {"sql": sql})["result"]["row_count"] == 2
+
+
+def test_a_single_value_rate_is_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A"]))
+    assert run.run_command("answer", {"sql": "SELECT 0.5 AS denial_rate"})["result"]["row_count"] == 1
+
+
 def test_answer_no_longer_takes_the_text():
     from analyzer.command_line import CommandLineError, parse_command_line
     with pytest.raises(CommandLineError):
