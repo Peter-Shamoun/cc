@@ -26,6 +26,7 @@ SINGLE_VALUE_TABLE_DROPPED = "not shown: one row and one column only repeats the
 FINAL_ROW_LIMIT_NOTE = load_prompt("agent/tool_result_final_row_limit_note.md")
 LOOKUP_NOTE = load_prompt("agent/tool_result_lookup_note.md")
 ANSWER_NOTE = load_prompt("agent/tool_result_answer_note.md")
+RATE_COLUMN_NAME = re.compile(r"(?:^|_)(rate|share|pct|percent|percentage|ratio)(?:_|$)")
 _CONTINUATION_START = re.compile(
     r"^\s*(and|but|also|now|then|ok(ay)?|so|just|only|same|instead|what about|how about|drill|break|split|filter|"
     r"narrow|sort|rank|order|exclude|include|without|compare|show (me )?(only|just|the same|those|them|it))\b",
@@ -138,6 +139,11 @@ class B1Run:
             digest = self.tools.run_sql(sql, charge=False, include_all_rows=True, is_final_answer_rerun=True)
         except (ToolError, GuardError) as exc:
             raise ToolError(f"final SQL failed: {exc}") from None
+        if (not is_single_value(digest["columns"], digest["row_count"])
+                and rate_without_its_counts(digest["columns"], digest["all_rows"])):
+            raise ToolError("a rate needs its two counts beside it: select the numerator and the denominator as their "
+                            "own columns, each named for exactly what it counts (denied_lines, "
+                            "all_lines_of_the_code, denial_rate), then describe the rate with those two names")
         shown = digest if shown_sql == sql else None
         if table_sql is not None:
             try:
@@ -264,6 +270,15 @@ def checked_chart_choice(chart, columns: list[str], rows: list) -> dict:
 
 def is_single_value(columns: list[str], row_count: int) -> bool:
     return len(columns) == 1 and row_count == 1
+
+
+def rate_without_its_counts(columns: list[str], all_rows: list) -> bool:
+    if not any(RATE_COLUMN_NAME.search(column) for column in columns):
+        return False
+    integer_columns = [index for index in range(len(columns))
+                       if all(isinstance(row[index], int) and not isinstance(row[index], bool)
+                              for row in all_rows if row[index] is not None)]
+    return len(integer_columns) < 2
 
 
 def lossless_relations(relations: list[str]) -> list[str]:
