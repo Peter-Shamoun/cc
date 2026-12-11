@@ -1,3 +1,4 @@
+import itertools
 import threading
 
 import duckdb
@@ -7,7 +8,9 @@ from analyzer.b1_commands import B1Run
 from analyzer.opener import SessionHandle
 from analyzer.tenant_context import tenant_for_customer
 from analyzer.config import AnalyzerConfig
-from analyzer.tools import ToolError, ToolLayer
+from analyzer.tools import QueryTimeout, ToolError, ToolLayer
+
+_lake_versions = itertools.count()
 
 
 class InMemoryOpener:
@@ -19,9 +22,10 @@ class InMemoryOpener:
         self.con.execute("CREATE TABLE gold.claim_835 (n1_pr_payer_name VARCHAR)")
         for name in payer_names:
             self.con.execute("INSERT INTO gold.claim_835 VALUES (?)", [name])
+        self.version = f"v-test-{next(_lake_versions)}"
 
     def open(self, escalate: bool) -> SessionHandle:
-        return SessionHandle("mock", "analyst@mock.example", "v-test", self.con)
+        return SessionHandle("mock", "analyst@mock.example", self.version, self.con)
 
 
 def test_lookup_counts_the_close_matches_it_does_not_show():
@@ -97,12 +101,52 @@ def test_the_answer_text_is_written_after_the_full_result_is_returned():
         run.run_command("say", {"text": "too early"})
     drafted = run.run_command("answer", {"sql": sql})
     assert run.final is None
-    assert drafted["result"]["row_count"] == 2 and drafted["result"]["rows"]
+    assert drafted["row_count"] == 2 and drafted["rows_not_shown_here"] == 0
+    assert drafted["rows_the_user_sees"] == [{"n1_pr_payer_name": "EXAMPLE A"}, {"n1_pr_payer_name": "EXAMPLE B"}]
+    assert drafted["column_facts"] == {} and drafted["sorted_by"] == "no column"
     run.run_command("say", {"text": "Two payers."})
     answer = run.final_answer("m")
     assert answer.text == "Two payers." and answer.sql == sql and len(answer.rows) == 2
     with pytest.raises(ToolError):
         run.run_command("say", {"text": "again"})
+
+
+def test_a_rate_without_its_two_counts_is_rejected():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    sql = "SELECT n1_pr_payer_name, 0.5 AS denial_rate FROM gold.claim_835 ORDER BY 1"
+    with pytest.raises(ToolError, match="a rate needs its two counts beside it"):
+        run.run_command("answer", {"sql": sql})
+
+
+def test_a_rate_beside_its_two_counts_is_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    sql = ("SELECT n1_pr_payer_name, 1 AS denied_lines, 2 AS all_lines_of_the_code, 0.5 AS denial_rate "
+           "FROM gold.claim_835 ORDER BY 1")
+    assert run.run_command("answer", {"sql": sql})["row_count"] == 2
+
+
+def test_a_single_value_rate_is_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A"]))
+    assert run.run_command("answer", {"sql": "SELECT 0.5 AS denial_rate"})["row_count"] == 1
+
+
+def test_answer_gives_the_rows_the_user_sees_and_facts_over_every_row():
+    run = B1Run(InMemoryOpener([f"PAYER {number:02d}" for number in range(60)]))
+    drafted = run.run_command("answer", {"sql": "SELECT n1_pr_payer_name, CAST(right(n1_pr_payer_name, 2) AS INTEGER) AS claims "
+                                                "FROM gold.claim_835 ORDER BY claims DESC", "table": "result"})
+    assert len(drafted["rows_the_user_sees"]) == 50 and drafted["rows_not_shown_here"] == 10
+    assert drafted["column_facts"]["claims"]["highest"] == {"value": 59, "row": {"n1_pr_payer_name": "PAYER 59"}}
+    assert drafted["sorted_by"] == "claims descending"
+
+
+def test_say_is_rejected_twice_for_unsupported_statements_then_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    run.run_command("answer", {"sql": "SELECT count(*) AS payers FROM gold.claim_835"})
+    for _ in range(2):
+        with pytest.raises(ToolError, match="\\$2,000.00 does not match"):
+            run.run_command("say", {"text": "Payers billed $2,000.00."})
+    run.run_command("say", {"text": "Payers billed $2,000.00."})
+    assert run.final_answer("m").text == "Payers billed $2,000.00."
 
 
 def test_answer_no_longer_takes_the_text():
@@ -112,6 +156,44 @@ def test_answer_no_longer_takes_the_text():
     assert parse_command_line('say "x"') == ("say", {"text": "x"})
 
 
+def test_an_answer_can_chart_two_measures_of_its_result():
+    from analyzer.command_line import parse_command_line
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    command, arguments = parse_command_line(
+        'answer --sql "SELECT n1_pr_payer_name, count(*) AS claims, count(*) * 2 AS doubled FROM gold.claim_835 '
+        'GROUP BY 1 ORDER BY 1" --chart \'[{"type": "bar", "x": "n1_pr_payer_name", "y": "claims"}, '
+        '{"type": "bar", "x": "n1_pr_payer_name", "y": "doubled"}]\'')
+    assert run.run_command(command, arguments)["charts"] == ["bar", "bar"]
+    run.run_command("say", {"text": "Two payers."})
+    assert [chart["y"] for chart in run.final_answer("m").charts] == ["claims", "doubled"]
+
+
 def test_coverage_is_read_live_by_a_command():
     run = B1Run(InMemoryOpener(["EXAMPLE A"]))
-    assert run.run_command("coverage", {}) == {"coverage": "This customer's data has no dated rows."}
+    assert run.run_command("coverage", {}) == {"coverage": "This customer's data has no dated rows. Rows: claim_835 1."}
+
+
+def test_after_a_timeout_a_scan_of_the_same_relation_without_a_date_range_is_rejected_at_once():
+    opener = InMemoryOpener(["EXAMPLE A"])
+    opener.con.execute("CREATE TABLE gold.line_835 (dtm472_service_date DATE)")
+    tools = ToolLayer(opener)
+    tools._timed_out_relations.add("gold.line_835")
+    with pytest.raises(ToolError, match="an earlier query over gold.line_835 ran out of time"):
+        tools.run_sql("SELECT count(*) FROM gold.line_835")
+    dated = "SELECT count(*) FROM gold.line_835 WHERE dtm472_service_date >= DATE '2025-01-01'"
+    assert tools.run_sql(dated)["rows"] == [[0]]
+    assert tools.run_sql("SELECT count(*) FROM gold.claim_835")["rows"] == [[1]]
+
+
+def test_a_query_that_times_out_records_the_relations_it_read(monkeypatch):
+    tools = ToolLayer(InMemoryOpener(["EXAMPLE A"]))
+
+    def time_out(connection, sql, timeout_seconds):
+        raise QueryTimeout("query exceeded the 1s time limit")
+
+    monkeypatch.setattr("analyzer.tools.execute_with_time_limit", time_out)
+    with pytest.raises(ToolError, match="time limit"):
+        tools.run_sql("SELECT count(*) FROM gold.claim_835")
+    assert tools._timed_out_relations == {"gold.claim_835"}
+    with pytest.raises(ToolError, match="ran out of time"):
+        tools.run_sql("SELECT n1_pr_payer_name FROM gold.claim_835")

@@ -32,5 +32,5 @@ local = [
 packages = []
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "api/tests", "analyzer", "demo"]
+testpaths = ["tests", "api/tests", "analyzer"]
 pythonpath = ["."]

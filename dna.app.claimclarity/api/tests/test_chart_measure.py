@@ -1,7 +1,7 @@
 import pytest
 
 from analyzer.answer import AnalyzerAnswer
-from analyzer.b1_commands import checked_chart_choice
+from analyzer.b1_commands import checked_chart_choice, checked_chart_choices
 from analyzer.tools import ToolError
 from api.mapping import answer_parts, chart_for, columns_for
 from api.plot import to_vega_lite
@@ -10,10 +10,12 @@ from api.store import DownloadRegistry, Principal
 NAMES = ["payment_month", "payer_name", "denial_rate"]
 ROWS = [["2026-07-01", "Aetna", 0.1], ["2026-08-01", "Aetna", 0.2], ["2026-07-01", "Cigna", 0.3],
         ["2026-08-01", "Cigna", 0.25]]
+TWO_MEASURES = ["payment_month", "paid_amount", "denial_rate"]
+TWO_MEASURE_ROWS = [["2026-07-01", 1200.0, 0.1], ["2026-08-01", 1500.0, 0.2]]
 
 
-def _parts(columns, rows, chart=None):
-    answer = AnalyzerAnswer(kind="answer", text="x", sql="SELECT 1", rows=rows, columns=columns, chart=chart,
+def _parts(columns, rows, charts=()):
+    answer = AnalyzerAnswer(kind="answer", text="x", sql="SELECT 1", rows=rows, columns=columns, charts=list(charts),
                             table={"title": "Result", "sql": "SELECT 1", "columns": columns, "rows": rows})
     return answer_parts(answer, Principal("labcorp", "u"), DownloadRegistry())
 
@@ -26,10 +28,39 @@ def test_no_chart_choice_means_no_chart():
 def test_the_chosen_chart_is_drawn_from_the_result_rows():
     choice = checked_chart_choice({"type": "line", "x": "payment_month", "y": "denial_rate", "series": "payer_name",
                                    "title": "Monthly denial rate"}, NAMES, ROWS)
-    (chart,) = [p for p in _parts(NAMES, ROWS, choice) if p["type"] == "chart"]
+    (chart,) = [p for p in _parts(NAMES, ROWS, [choice]) if p["type"] == "chart"]
     assert chart["plot"]["kind"] == "line" and chart["title"] == "Monthly denial rate"
     assert chart["plot"]["series"]["field"] == "payer_name" and chart["plot"]["y"]["format"] == "percent"
     assert [r["denial_rate"] for r in chart["plot"]["data"]] == [0.1, 0.2, 0.3, 0.25]
+
+
+def test_two_measures_are_two_charts_over_the_same_table():
+    choices = checked_chart_choices([{"type": "line", "x": "payment_month", "y": "paid_amount"},
+                                     {"type": "line", "x": "payment_month", "y": "denial_rate"}],
+                                    TWO_MEASURES, TWO_MEASURE_ROWS)
+    parts = _parts(TWO_MEASURES, TWO_MEASURE_ROWS, choices)
+    (table,) = [p for p in parts if p["type"] == "table"]
+    charts = [p for p in parts if p["type"] == "chart"]
+    assert [c["plot"]["y"]["field"] for c in charts] == ["paid_amount", "denial_rate"]
+    assert all(c["tablePartId"] == table["id"] for c in charts)
+
+
+def test_one_chart_object_is_a_list_of_one():
+    assert checked_chart_choices({"type": "bar", "x": "payer_name", "y": "denial_rate"}, NAMES, ROWS) == \
+        [{"type": "bar", "x": "payer_name", "y": "denial_rate"}]
+
+
+@pytest.mark.parametrize("charts, message", [
+    ([{"type": "line", "x": "payment_month", "y": "paid_amount"},
+      {"type": "bar", "x": "payment_month", "y": "paid_amount"}], "different y columns"),
+    ([{"type": "line", "x": "payment_month", "y": "paid_amount"},
+      {"type": "line", "x": "payment_month", "y": "denial_rate"},
+      {"type": "bar", "x": "payment_month", "y": "denial_rate"}], "at most 2 charts"),
+    ([], "at most 2 charts"),
+])
+def test_more_than_two_charts_or_a_repeated_measure_is_an_error(charts, message):
+    with pytest.raises(ToolError, match=message):
+        checked_chart_choices(charts, TWO_MEASURES, TWO_MEASURE_ROWS)
 
 
 @pytest.mark.parametrize("chart, message", [

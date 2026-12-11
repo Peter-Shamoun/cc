@@ -34,3 +34,13 @@ def test_ratio_word_must_be_a_whole_name_word():
 
 def test_whole_number_under_a_money_name_is_a_count():
     assert column_type("charges", [11304134, 3282667]) == "integer"
+
+
+@pytest.mark.parametrize("name", ["units_paid", "paid_lines_per_claim", "avg_days_to_payment", "payments_per_month",
+                                  "charge_lines"])
+def test_decimal_count_under_a_money_name_is_a_number(name):
+    assert column_type(name, [12.0, 3.5]) == "number"
+
+
+def test_payment_amount_is_still_currency():
+    assert column_type("payment_amount", [120.0, 3.5]) == "currency"

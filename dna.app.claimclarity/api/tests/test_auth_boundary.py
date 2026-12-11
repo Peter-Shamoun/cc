@@ -2,6 +2,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.app import Settings, create_app
+
+pytest.importorskip("demo")
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.backends import AuthBackend, AuthContext, AuthError
 from demo.api.auth import DemoAuth

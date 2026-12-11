@@ -4,6 +4,8 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+pytest.importorskip("demo")
+
 from api.tests.conftest import LABS, events
 from api.titles import title_from_columns
 

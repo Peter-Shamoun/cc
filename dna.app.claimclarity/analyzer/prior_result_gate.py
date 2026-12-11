@@ -67,7 +67,8 @@ class PriorResultRejected(ValueError):
 
 
 def earlier_tables(history: list[dict]) -> list[dict]:
-    tables = [dict(turn["table"], question=turn["question"]) for turn in history if turn.get("table")]
+    tables = [dict(turn["table"], question=turn["question"]) for turn in history
+              if turn.get("table") and turn["table"]["complete"]]
     return tables[-MAXIMUM_EARLIER_TABLES:]
 
 
@@ -75,9 +76,7 @@ def gate_user_message(question: str, tables: list[dict]) -> str:
     listed = []
     for number, table in enumerate(tables, start=1):
         asked = " ".join(str(table["question"]).split())
-        shown = f"{len(table['rows'])} rows" if table["complete"] else \
-            f"the first {len(table['rows'])} of {table['row_count']} rows"
-        listed.append(f"Table {number} (answering \"{asked}\"), title \"{table['title']}\", {shown}:\n"
+        listed.append(f"Table {number} (answering \"{asked}\"), title \"{table['title']}\", {len(table['rows'])} rows:\n"
                       f"columns: {json.dumps(table['columns'])}\n"
                       f"rows (values formatted as the reply writes them): "
                       f"{json.dumps([[formatted_value(c, v) for c, v in zip(table['columns'], row)] for row in table['rows']], default=str)}\n\n")
@@ -91,10 +90,6 @@ def _row_text(value) -> str:
 def applied(decision: PriorResultDecision, table: dict) -> tuple[list[str], list[list], dict | None]:
     columns = list(table["columns"])
     rows = [list(row) for row in table["rows"]]
-    changes_rows = decision.keep_rows_where_column or decision.sort_by or decision.keep_first_rows
-    if not table["complete"] and changes_rows:
-        raise PriorResultRejected("the earlier table holds only its first rows; filtering, sorting or cutting them "
-                                  "would not cover the whole result")
 
     def index_of(column: str, what: str) -> int:
         if column not in columns:
@@ -204,5 +199,5 @@ class PriorResultGate:
                  chart["type"] if chart else "-", elapsed_ms)
         title = (chart or {}).get("title") or table["title"]
         return AnalyzerAnswer(kind="answer", text=text, sql=table["sql"], rows=rows, columns=columns,
-                              model=self.model_label, audit=list(audit or []), chart=chart,
+                              model=self.model_label, audit=list(audit or []), charts=[chart] if chart else [],
                               table={"title": title, "sql": table["sql"], "columns": columns, "rows": rows})

@@ -4,14 +4,55 @@ import argparse
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
 import uvicorn
 
+from analyzer.quack_session import QueryServiceClient
+
 log = logging.getLogger(__name__)
 
 QUERY_SERVICE_DIR_NAME = "query-service"
+
+
+class SupervisedQueryService:
+
+    def __init__(self, start_query_service, *start_arguments):
+        self.start_query_service = start_query_service
+        self.start_arguments = start_arguments
+        self.process = start_query_service(*start_arguments)
+        self.client = QueryServiceClient(self.process.control_socket)
+        self._restart_lock = threading.Lock()
+
+    def _call_restarting_once(self, call):
+        client = self.client
+        if self.process.process.poll() is None:
+            try:
+                return call(client)
+            except OSError:
+                pass
+        self._restart(client)
+        return call(self.client)
+
+    def _restart(self, failed_client) -> None:
+        with self._restart_lock:
+            if self.client is not failed_client:
+                return
+            log.warning("query service is down (exit code %s); restarting it", self.process.process.poll())
+            self.process.stop()
+            self.process = self.start_query_service(*self.start_arguments)
+            self.client = QueryServiceClient(self.process.control_socket)
+
+    def open_session(self, customer: str, user: str, escalate: bool, request_id: str) -> dict:
+        return self._call_restarting_once(lambda client: client.open_session(customer, user, escalate, request_id))
+
+    def close_session(self, session_id: str, quack_token: str) -> bool:
+        return self._call_restarting_once(lambda client: client.close_session(session_id, quack_token))
+
+    def stop(self) -> None:
+        self.process.stop()
 
 
 def warm_up_analyzer(auth, analyzer) -> None:
@@ -40,7 +81,6 @@ def main(argv: list[str] | None = None, *, wrap_analyzer=None, hooks=None) -> No
         raise SystemExit("the analyzer was imported before its time limits were set")
     os.environ.setdefault("CLAIMCLARITY_QUERY_TIME_LIMIT_SECONDS", "60")
     os.environ.setdefault("CLAIMCLARITY_QUERY_SECONDS_PER_QUESTION", "180")
-    from analyzer.quack_session import QueryServiceClient
     from api.app import Settings, create_app
     from api.backends import StartupCustomerAuth
     from api.strands_analyzer import build_analyzer
@@ -57,9 +97,10 @@ def main(argv: list[str] | None = None, *, wrap_analyzer=None, hooks=None) -> No
     logging.getLogger(__name__).setLevel(logging.INFO)
     logging.getLogger("api.strands_analyzer").setLevel(logging.INFO)
     logging.getLogger("strands.event_loop._retry").setLevel(logging.DEBUG)
-    query_service = start_query_service(args.state_dir / QUERY_SERVICE_DIR_NAME, args.mock_snapshot_dir)
+    query_service = SupervisedQueryService(start_query_service, args.state_dir / QUERY_SERVICE_DIR_NAME,
+                                           args.mock_snapshot_dir)
     try:
-        auth = StartupCustomerAuth(QueryServiceClient(query_service.control_socket), args.customer)
+        auth = StartupCustomerAuth(query_service, args.customer)
         settings = Settings()
         analyzer = build_analyzer(settings.analyzer, signed_in_customer_data=True)
         app = create_app(auth=auth, settings=settings, analyzer=wrap_analyzer(analyzer) if wrap_analyzer else analyzer,

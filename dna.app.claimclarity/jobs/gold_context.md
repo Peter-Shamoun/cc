@@ -69,6 +69,7 @@ the table whose row is the thing being counted or summed:
 | adjustments, CARC / reason codes, adjustment amounts | `gold.adjustment_835` | one CAS group+reason+amount |
 | submitted claims, billed charges per claim, diagnoses, providers on the claim | `gold.claim_837` | one CLM |
 | submitted service lines, billed procedure codes and units | `gold.line_837` | one SV1 |
+| what a CARC, RARC or procedure code means (code descriptions) | `gold.carc_code`, `gold.rarc_code`, `gold.procedure_code` | one code |
 <!-- end -->
 <!-- only: 277 -->
 | 277 statuses, acknowledgments, accepted or rejected claims, status category / status codes | `gold.status_277` | one STC status |
@@ -101,6 +102,13 @@ Paid, remitted, remittance, denied, adjusted, allowed, check, CLP or SVC or CAS 
 **Amounts exist only in their own table.** Sum `clp04_total_paid` in `gold.claim_835`, `svc03_paid` in `gold.line_835`,
 `cas_amount` in `gold.adjustment_835`, `clm02_total_charge` in `gold.claim_837`, `sv102_charge` in `gold.line_837`,
 `bpr02_total_paid` in `gold.payment_835`. Never join a table to its child and then sum the parent's amount.
+
+**Reference tables.** `gold.carc_code` (cas_reason_code, description, is_denial_reason, denial_category),
+`gold.rarc_code` (remark_code, description), `gold.procedure_code` (procedure_code, description, category). Take
+every code meaning from these tables (join `gold.adjustment_835.cas_reason_code = gold.carc_code.cas_reason_code`;
+`list_contains(lq_remark_codes, r.remark_code)`; `svc01_2_procedure_code = gold.procedure_code.procedure_code`) and
+put the description in the result as a column; never describe a code from memory. A code missing from the table has
+no description: say so.
 
 ## gold.payment_835: one row per 835 payment
 | Column | Type | Meaning |
@@ -472,11 +480,12 @@ plan dates and the insured person have no column: call refuse.
 <!-- end -->
   Use `received_month` only when the question says received or loaded.
 - **Do not add filters the question does not ask for.** No status filter, no `IS NOT NULL`, no de-duplication,
-  no netting of reversals, unless asked. Count rows with `count(*)`; use `count(DISTINCT ...)` only when the
-  question says distinct.
+  no netting of reversals, unless asked. Count rows with `count(*)`; use `count(DISTINCT ...)` when the
+  question says distinct or asks how many of something that repeats across rows (payers, claims, procedure codes).
 <!-- only: 835_837 -->
 - **Payer.** "Payer name" is `n1_pr_payer_name` in the 835 tables and `nm1_pr_payer_name` in the 837 tables.
-  Compare names exactly as given in the question.
+  A name in the question is rarely the stored spelling: turn it into the stored values with lookup first, and
+  filter on those exact values (all that fit).
 <!-- end -->
 - **Lists** (the `VARCHAR[]` columns): test membership with `list_contains(column, 'value')`. A list is NULL
   when the row has none, so "has at least one" is `column IS NOT NULL`.
@@ -491,7 +500,9 @@ plan dates and the insured person have no column: call refuse.
   without such rows is not returned.
 - **Speed.** The line and adjustment tables are very large and a query that times out is wasted. Filter on the date
   column the question names before any join, and aggregate in a subquery or CTE before joining. After a timeout,
-  narrow the scope or aggregate first; do not retry the same query shape.
+  narrow the scope or aggregate first; do not retry the same query shape. coverage gives each table's row count: on a
+  table above 50 million rows, the first query always carries a date range of at most 12 months unless the question
+  needs the whole history, and then aggregates in one pass.
 - **Joins are rarely needed.** If you do need one:
 <!-- only: 835_837 -->
   - `gold.line_835.claim_payment_uid = gold.claim_835.claim_payment_uid`, `gold.claim_835.payment_uid = gold.payment_835.payment_uid`,
@@ -510,8 +521,8 @@ plan dates and the insured person have no column: call refuse.
 <!-- end -->
 - **Return only the columns asked for**, in the order asked, one row per group. Do not add the value you
   filtered on (the code, name, number, ... given in the question) as an output column, and add no other helpful
-  extras: no key (`..._uid`), no `file_id`, unless the question asks for it. No ORDER BY or LIMIT unless the
-  question asks for a ranking or a top N.
+  extras: no key (`..._uid`), no `file_id`, unless the question asks for it. Order a breakdown by its main
+  measure descending and a trend by its date ascending; LIMIT only for a top N.
 
 # Not in gold (escalate)
 
@@ -560,6 +571,9 @@ FROM gold.line_837 SELECT sv101_2_procedure_code, date_trunc('month', dtp472_ser
 
 Question: How many payments cover more than 100 claim payments?
 FROM (FROM gold.claim_835 SELECT payment_uid GROUP BY 1 HAVING count(*) > 100) SELECT count(*)
+
+Question: The 25 largest short-paid claims paid in October 2026.
+WITH allowed AS (FROM gold.line_835 SELECT claim_payment_uid, sum(amt_b6_allowed_amount) AS allowed_amount WHERE bpr16_effective_date >= DATE '2026-10-01' AND bpr16_effective_date < DATE '2026-11-01' GROUP BY 1) FROM gold.claim_835 JOIN allowed USING (claim_payment_uid) SELECT clp01_patient_control_number, n1_pr_payer_name, bpr16_effective_date, clp03_total_charge, allowed_amount, clp04_total_paid, clp05_patient_responsibility, allowed_amount - clp04_total_paid - coalesce(clp05_patient_responsibility, 0) AS shortfall WHERE bpr16_effective_date >= DATE '2026-10-01' AND bpr16_effective_date < DATE '2026-11-01' AND clp02_claim_status IN ('1', '2', '3') AND clp04_total_paid > 0 AND shortfall > 0 QUALIFY row_number() OVER (PARTITION BY clp01_patient_control_number ORDER BY shortfall DESC) = 1 ORDER BY shortfall DESC LIMIT 25
 
 Question: Which bank account did the payer pay from?
 escalate "bank account numbers are not in gold"

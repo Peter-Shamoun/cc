@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import re
 import threading
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from analyzer.sql_guard import GuardError
 
 from analyzer.answer import AnalyzerAnswer
-from analyzer.config import AnalyzerConfig
+from analyzer.config import TABLE_PREVIEW_ROWS, AnalyzerConfig
 from analyzer.gold_schema import data_coverage_line
 from analyzer.prompt_files import fill_prompt, load_prompt
+from analyzer.table_claims import WHOLE_TABLE_CLAIM, table_shows, whole_table_claim_rejected
+from analyzer.result_facts import column_facts, row_objects, sorted_by
+from analyzer.say_check import unsupported_statements
 from analyzer.tools import ToolError, ToolLayer, clarification_request
 
 B1_CONFIG = AnalyzerConfig()
@@ -19,13 +22,15 @@ QUERY_TIME_LIMIT_CATEGORY = "query_time_limit"
 CHARGED_COMMANDS = ("sql", "lookup", "escalate", "list", "describe", "coverage")
 CHART_TYPES = ("line", "bar", "area", "point")
 CHART_KEYS = ("type", "x", "y", "series", "title")
-CHART_MAX_POINTS, CHART_MAX_SERIES, CHART_TITLE_MAX = 2000, 10, 120
+CHART_MAX_POINTS, CHART_MAX_SERIES, CHART_TITLE_MAX, CHART_MAX_PER_ANSWER = 2000, 10, 120, 2
 TABLE_RESULT = "result"
 TABLE_TITLE_MAX = 120
+SAY_CHECKS_BEFORE_ACCEPTING = 2
 SINGLE_VALUE_TABLE_DROPPED = "not shown: one row and one column only repeats the text"
 FINAL_ROW_LIMIT_NOTE = load_prompt("agent/tool_result_final_row_limit_note.md")
 LOOKUP_NOTE = load_prompt("agent/tool_result_lookup_note.md")
 ANSWER_NOTE = load_prompt("agent/tool_result_answer_note.md")
+RATE_COLUMN_NAME = re.compile(r"(?:^|_)(rate|share|pct|percent|percentage|ratio)(?:_|$)", re.IGNORECASE)
 _CONTINUATION_START = re.compile(
     r"^\s*(and|but|also|now|then|ok(ay)?|so|just|only|same|instead|what about|how about|drill|break|split|filter|"
     r"narrow|sort|rank|order|exclude|include|without|compare|show (me )?(only|just|the same|those|them|it))\b",
@@ -55,7 +60,7 @@ class FinalRecord:
     sql: str | None = None
     questions: list | None = None
     result_warnings: list | None = None
-    chart: dict | None = None
+    charts: list[dict] = field(default_factory=list)
     table_sql: str | None = None
     table_title: str | None = None
     refusal_category: str | None = None
@@ -75,6 +80,7 @@ class B1Run:
         self.final: FinalRecord | None = None
         self.drafted_answer: FinalRecord | None = None
         self._final_command_lock = threading.Lock()
+        self.rejected_say_count = 0
         self.previous_turn = previous_turn
         self.continues_previous_answer = previous_turn is not None and continues_previous_answer(question)
 
@@ -116,7 +122,7 @@ class B1Run:
         result = self.tools.request_escalation(reason)
         return {**result, "relations": lossless_relations(result["relations"])}
 
-    def command_answer(self, sql: str, chart: dict | None = None, table: str | None = None,
+    def command_answer(self, sql: str, chart: dict | list | None = None, table: str | None = None,
                        table_sql: str | None = None, table_title: str | None = None) -> dict:
         self._require_no_final()
         if not (sql or "").strip():
@@ -138,6 +144,11 @@ class B1Run:
             digest = self.tools.run_sql(sql, charge=False, include_all_rows=True, is_final_answer_rerun=True)
         except (ToolError, GuardError) as exc:
             raise ToolError(f"final SQL failed: {exc}") from None
+        if (not is_single_value(digest["columns"], digest["row_count"])
+                and rate_without_its_counts(digest["columns"], digest["all_rows"])):
+            raise ToolError("a rate needs its two counts beside it: select the numerator and the denominator as their "
+                            "own columns, each named for exactly what it counts (denied_lines, "
+                            "all_lines_of_the_code, denial_rate), then describe the rate with those two names")
         shown = digest if shown_sql == sql else None
         if table_sql is not None:
             try:
@@ -146,21 +157,26 @@ class B1Run:
                 raise ToolError(f"table SQL failed: {exc}") from None
         if shown is not None and is_single_value(shown["columns"], shown["row_count"]):
             shown_sql, shown, chart = None, None, None
-        if chart is not None:
-            chart = checked_chart_choice(chart, shown["columns"], shown["all_rows"])
+        charts = checked_chart_choices(chart, shown["columns"], shown["all_rows"]) if chart is not None else []
         warnings = list(digest.get("warnings") or [])
-        self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, chart=chart,
+        self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, charts=charts,
                                           table_sql=shown_sql, table_title=title or None, digest=digest,
                                           shown_digest=shown)
-        table_note = ({"rows": shown["row_count"], "columns": shown["columns"],
-                       **({"first_rows": shown["rows"]} if shown is not digest else {})} if shown is not None
+        table_note = ({"rows": shown["row_count"], "columns": shown["columns"]} if shown is not None
                       else SINGLE_VALUE_TABLE_DROPPED if table is not None or table_sql is not None else "none")
-        return {"result": {"columns": digest["columns"], "rows": digest["rows"], "row_count": digest["row_count"]},
+        seen = shown or digest
+        rows_the_user_sees = row_objects(seen["columns"], seen["all_rows"][:TABLE_PREVIEW_ROWS])
+        row_count = true_row_count(seen)
+        return {"rows_the_user_sees": rows_the_user_sees, "row_count": row_count,
+                "rows_not_shown_here": row_count - len(rows_the_user_sees),
+                "column_facts": column_facts(seen["columns"], seen["all_rows"]),
+                "sorted_by": sorted_by(seen["columns"], seen["all_rows"]),
                 "warnings": warnings, "table": table_note,
                 "note": ANSWER_NOTE + (" " + FINAL_ROW_LIMIT_NOTE if digest.get("hit_row_limit") else ""),
                 **({"hit_row_limit": True, "total_row_count": digest.get("total_row_count")}
                    if digest.get("hit_row_limit") else {}),
-                **({"chart": chart["type"]} if chart else {})}
+                **({"charts": [choice["type"] for choice in charts]} if charts else {}),
+                **({"table_shows": table_shows(shown)} if shown is not None else {})}
 
     def command_say(self, text: str) -> dict:
         self._require_no_final()
@@ -168,6 +184,15 @@ class B1Run:
             raise ToolError("say needs a result: run answer --sql \"SELECT ...\" first")
         if not text.strip():
             raise ToolError("say needs the answer text to show the user")
+        shown = self.drafted_answer.shown_digest
+        if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS and WHOLE_TABLE_CLAIM.search(text):
+            raise ToolError(whole_table_claim_rejected(shown))
+        if self.rejected_say_count < SAY_CHECKS_BEFORE_ACCEPTING:
+            problems = unsupported_statements(text, *checked_table(self.drafted_answer))
+            if problems:
+                self.rejected_say_count += 1
+                raise ToolError("rewrite the answer: these statements are not supported by the result:\n- "
+                                + "\n- ".join(problems))
         self.final = replace(self.drafted_answer, text=text)
         return {"recorded": True}
 
@@ -226,7 +251,33 @@ class B1Run:
         return AnalyzerAnswer(kind="answer", text=final.text, sql=final.sql, rows=digest["all_rows"],
                               columns=digest["columns"], warnings=list(final.result_warnings),
                               lane="lossless" if "lossless." in lanes else "gold", model=model_label,
-                              audit=list(self.tools.audit), chart=final.chart if table else None, table=table)
+                              audit=list(self.tools.audit), charts=final.charts if table else [], table=table)
+
+
+def checked_chart_choices(chart, columns: list[str], rows: list) -> list[dict]:
+    choices = chart if isinstance(chart, list) else [chart]
+    if not 1 <= len(choices) <= CHART_MAX_PER_ANSWER:
+        raise ToolError(f"--chart takes one chart object or a list of at most {CHART_MAX_PER_ANSWER} charts")
+    checked = [checked_chart_choice(choice, columns, rows) for choice in choices]
+    if len({choice["y"] for choice in checked}) != len(checked):
+        raise ToolError("--chart charts must have different y columns: one chart per measure")
+    return checked
+
+
+def true_row_count(digest: dict) -> int:
+    return digest.get("total_row_count", digest["row_count"])
+
+
+def checked_table(drafted: FinalRecord) -> tuple[list[str], list, int]:
+    digest, shown = drafted.digest, drafted.shown_digest
+    if shown is None or shown is digest:
+        return digest["columns"], digest["all_rows"], true_row_count(digest)
+    digest_columns = [column if column not in shown["columns"] else f"{column} (final SQL)"
+                      for column in digest["columns"]]
+    blank_shown, blank_digest = [None] * len(shown["columns"]), [None] * len(digest_columns)
+    rows = [list(row) + blank_digest for row in shown["all_rows"]] + [blank_shown + list(row)
+                                                                      for row in digest["all_rows"]]
+    return shown["columns"] + digest_columns, rows, true_row_count(shown)
 
 
 def checked_chart_choice(chart, columns: list[str], rows: list) -> dict:
@@ -264,6 +315,15 @@ def checked_chart_choice(chart, columns: list[str], rows: list) -> dict:
 
 def is_single_value(columns: list[str], row_count: int) -> bool:
     return len(columns) == 1 and row_count == 1
+
+
+def rate_without_its_counts(columns: list[str], all_rows: list) -> bool:
+    if not any(RATE_COLUMN_NAME.search(column) for column in columns):
+        return False
+    integer_columns = [index for index in range(len(columns))
+                       if all(isinstance(row[index], int) and not isinstance(row[index], bool)
+                              for row in all_rows if row[index] is not None)]
+    return len(integer_columns) < 2
 
 
 def lossless_relations(relations: list[str]) -> list[str]:

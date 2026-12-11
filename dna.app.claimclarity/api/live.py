@@ -17,7 +17,9 @@ CACHE_WRITE_PRICE_FACTOR = 1.25
 STEP_TOOL_FOR_COMMAND = {
     "list": "list_relations", "describe": "describe_relation", "sql": "run_sql", "lookup": "lookup_values",
     "escalate": "request_escalation", "answer": "final_answer", "refuse": "refuse", "ask": "ask"}
-_EXPLORE = {"list_relations": "list_views", "describe_relation": "describe_view"}
+_EXPLORE = {"list_relations": "list_views", "describe_relation": "describe_view", "coverage": "profile"}
+FINAL_COMMANDS = ("ask", "refuse", "say", "reply")
+COVERAGE_LABEL = "Checking the dates the data covers"
 CONFIRM_FINAL_LABEL = "Confirming the result with the full table"
 FINAL_LABEL = "Running the final query"
 
@@ -100,6 +102,7 @@ class _Pending:
     name: str
     arguments: dict
     started: float
+    result: str | None = None
 
 
 @dataclass
@@ -155,14 +158,15 @@ class LiveTap:
             if pending is None:
                 return
             ok = not result_text.startswith("ERROR:")
-            if pending.name in ("ask", "refuse", "say"):
+            if pending.name in FINAL_COMMANDS:
                 del self.pending[step_id]
                 if ok and pending.name == "ask":
                     self.ask_args = {key: value for key, value in pending.arguments.items() if key != "questions"}
-                elif ok:
+                elif ok and pending.name == "refuse":
                     self.refuse_args = pending.arguments
                 return
             if pending.name == "final_answer" and ok:
+                pending.result = result_text
                 return
             del self.pending[step_id]
             self._finish_call(pending, result_text)
@@ -193,13 +197,17 @@ class LiveTap:
     def _start_call(self, name: str, args: dict) -> str | None:
         step_id = new_id("s_")
         now = time.perf_counter()
-        if name in ("ask", "refuse", "say"):
+        if name in FINAL_COMMANDS:
             self.pending[step_id] = _Pending(step_id, name, args, now)
             return step_id
         if name in ("run_sql", "final_answer"):
             sql = str(args.get("sql") or "")
             if not sql:
                 return None
+            if name == "final_answer":
+                for earlier in [p for p in self.pending.values() if p.name == "final_answer" and p.result is not None]:
+                    del self.pending[earlier.step_id]
+                    self._finish_call(earlier, earlier.result)
             self.stats.queries += 1
             failed, self.failed = self.failed, None
             ev = {"type": "step.sql_running", "stepId": step_id, "sql": sql, "attempt": 1, "purpose": "answer",
@@ -220,7 +228,8 @@ class LiveTap:
                 self.final_step = step_id
             self.pending[step_id] = _Pending(step_id, name, args, now)
             return step_id
-        self.emit({"type": "status", "label": f"Exploring {args.get('relation') or 'the schema'}"})
+        label = COVERAGE_LABEL if name == "coverage" else f"Exploring {args.get('relation') or 'the schema'}"
+        self.emit({"type": "status", "label": label})
         self.pending[step_id] = _Pending(step_id, name, args, now)
         return step_id
 
@@ -287,6 +296,8 @@ class LiveTap:
             summary = "Failed: " + scrub(content[6:], 200)
         elif pend.name == "lookup_values":
             summary = target.rsplit(" · ", 1)[-1]
+        elif pend.name == "coverage":
+            summary = str(payload.get("coverage") or "")[:500]
         elif pend.name == "request_escalation":
             target = None
             summary = "Reason: " + (masked_escalation_reason(pend.arguments.get("reason")) or "not stated")
