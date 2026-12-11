@@ -561,6 +561,9 @@ FROM gold.line_837 SELECT sv101_2_procedure_code, date_trunc('month', dtp472_ser
 Question: How many payments cover more than 100 claim payments?
 FROM (FROM gold.claim_835 SELECT payment_uid GROUP BY 1 HAVING count(*) > 100) SELECT count(*)
 
+Question: The 25 largest short-paid claims paid in October 2026.
+WITH allowed AS (FROM gold.line_835 SELECT claim_payment_uid, sum(amt_b6_allowed_amount) AS allowed_amount WHERE bpr16_effective_date >= DATE '2026-10-01' AND bpr16_effective_date < DATE '2026-11-01' GROUP BY 1) FROM gold.claim_835 JOIN allowed USING (claim_payment_uid) SELECT clp01_patient_control_number, n1_pr_payer_name, bpr16_effective_date, clp03_total_charge, allowed_amount, clp04_total_paid, clp05_patient_responsibility, allowed_amount - clp04_total_paid - coalesce(clp05_patient_responsibility, 0) AS shortfall WHERE bpr16_effective_date >= DATE '2026-10-01' AND bpr16_effective_date < DATE '2026-11-01' AND clp02_claim_status IN ('1', '2', '3') AND clp04_total_paid > 0 AND shortfall > 0 QUALIFY row_number() OVER (PARTITION BY clp01_patient_control_number ORDER BY shortfall DESC) = 1 ORDER BY shortfall DESC LIMIT 25
+
 Question: Which bank account did the payer pay from?
 escalate "bank account numbers are not in gold"
 
