@@ -472,8 +472,8 @@ plan dates and the insured person have no column: call refuse.
 <!-- end -->
   Use `received_month` only when the question says received or loaded.
 - **Do not add filters the question does not ask for.** No status filter, no `IS NOT NULL`, no de-duplication,
-  no netting of reversals, unless asked. Count rows with `count(*)`; use `count(DISTINCT ...)` only when the
-  question says distinct.
+  no netting of reversals, unless asked. Count rows with `count(*)`; use `count(DISTINCT ...)` when the
+  question says distinct or asks how many of something that repeats across rows (payers, claims, procedure codes).
 <!-- only: 835_837 -->
 - **Payer.** "Payer name" is `n1_pr_payer_name` in the 835 tables and `nm1_pr_payer_name` in the 837 tables.
   Compare names exactly as given in the question.
