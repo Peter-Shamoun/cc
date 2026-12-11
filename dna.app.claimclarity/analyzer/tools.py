@@ -112,7 +112,7 @@ class ToolError(ValueError):
 
 
 class QueryTimeout(TimeoutError):
-    pass
+    still_unwinding: threading.Thread | None = None
 
 
 def is_phi_column(name: str) -> bool:
@@ -136,24 +136,25 @@ def jsonable(value: Any) -> Any:
 def execute_with_time_limit(connection, sql: str, timeout_seconds: float):
     if timeout_seconds is None or timeout_seconds <= 0:
         return connection.execute(sql)
-    finished = threading.Event()
-    fired = {"value": False}
+    outcome: dict = {}
 
-    def watchdog():
-        if not finished.wait(timeout_seconds):
-            fired["value"] = True
-            connection.interrupt()
+    def run():
+        try:
+            outcome["result"] = connection.execute(sql)
+        except Exception as exc:  # noqa: BLE001 - re-raised on the calling thread
+            outcome["error"] = exc
 
-    thread = threading.Thread(target=watchdog, name="analyzer-query-timeout", daemon=True)
+    thread = threading.Thread(target=run, name="analyzer-query", daemon=True)
     thread.start()
-    try:
-        return connection.execute(sql)
-    except Exception as exc:
-        if fired["value"]:
-            raise QueryTimeout(f"query exceeded the {timeout_seconds:g}s time limit") from exc
-        raise
-    finally:
-        finished.set()
+    thread.join(timeout_seconds)
+    if not thread.is_alive():
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["result"]
+    connection.interrupt()
+    timeout = QueryTimeout(f"query exceeded the {timeout_seconds:g}s time limit")
+    timeout.still_unwinding = thread
+    raise timeout
 
 
 class _ThreadCharge(threading.local):
@@ -197,14 +198,29 @@ class ToolLayer:
                 connection = self.session.con.cursor()
                 self._connection_count += 1
             self._lent_connections += 1
-        try:
-            with _query_slots_across_questions:
-                yield connection
-        finally:
+
+        def release(after_unwinding: threading.Thread | None = None) -> None:
+            if after_unwinding is not None:
+                after_unwinding.join()
             with self._connections_changed:
                 self._idle_connections.append(connection)
                 self._lent_connections -= 1
                 self._connections_changed.notify_all()
+            _query_slots_across_questions.release()
+
+        _query_slots_across_questions.acquire()
+        unwinding = None
+        try:
+            yield connection
+        except QueryTimeout as exc:
+            unwinding = exc.still_unwinding
+            raise
+        finally:
+            if unwinding is None:
+                release()
+            else:
+                threading.Thread(target=release, args=(unwinding,), name="analyzer-query-unwinding",
+                                 daemon=True).start()
 
     def columns_of(self, relation: str) -> set[str]:
         with self._borrowed_connection() as connection:
