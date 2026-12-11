@@ -1,0 +1,170 @@
+# =============================================================================
+# Cut Release
+#
+# One-click workflow to bump the version, tag, create a GitHub Release, and
+# trigger a prod build and deploy of the ingestion image. Modelled on
+# dna.app.agentflow's cut-release.yml.
+#
+# What it does:
+#   1. Checks out main at HEAD
+#   2. Bumps the version in pyproject.toml via `uv version --bump`
+#   3. Commits the change to main
+#   4. Creates and pushes an annotated git tag (vX.Y.Z)
+#   5. Creates the release/vX.Y branch (for future hotfixes)
+#   6. Creates a GitHub Release with auto-generated notes
+#   7. Calls build-push-ingestion-image.yml as a reusable workflow for the prod
+#      build, which deploys to prod unless the deploy input is unchecked
+#
+# Unchecking deploy builds and pushes the release image without deploying it,
+# e.g. when an infrastructure change has to land first. The run's summary says
+# how to deploy afterwards.
+#
+# Only minor and major bumps are offered here. Patch versions belong to
+# production maintenance and are owned exclusively by hotfix-release.yml,
+# which bumps them on the release/vX.Y branch. Cutting a patch from main
+# would both collide with hotfix tags and ship every feature merged since
+# the last release under a patch version number.
+#
+# Prerequisites:
+#   - The workflow uses the built-in GITHUB_TOKEN. Because GITHUB_TOKEN
+#     events don't trigger downstream workflows, the prod build is invoked
+#     as a reusable workflow call instead of relying on a tag-push trigger.
+# =============================================================================
+
+name: Cut Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump type"
+        required: true
+        type: choice
+        default: minor
+        options:
+          - minor
+          - major
+      deploy:
+        description: "Deploy to prod after building. Uncheck to build and push only."
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  id-token: write
+  # build-push-ingestion-image.yml reads PR labels, and a called workflow can't be
+  # granted more than its caller has
+  pull-requests: read
+
+# Prevent parallel releases from colliding
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Read current version
+        id: current
+        run: |
+          CURRENT=$(uv version --short)
+          echo "version=${CURRENT}" >> $GITHUB_OUTPUT
+          echo "Current version: ${CURRENT}"
+
+      - name: Bump version
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          uv version --bump "${BUMP}"
+          NEW=$(uv version --short)
+          echo "version=${NEW}" >> $GITHUB_OUTPUT
+          echo "Bumped: ${{ steps.current.outputs.version }} → ${NEW}"
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit version bump
+        run: |
+          git add pyproject.toml uv.lock
+          git commit -m "release: v${{ steps.bump.outputs.version }}"
+
+      - name: Create annotated tag
+        run: |
+          git tag -a "v${{ steps.bump.outputs.version }}" \
+            -m "Release v${{ steps.bump.outputs.version }}"
+
+      - name: Push commit and tag
+        run: |
+          git push origin main --follow-tags
+
+      # Minor/major bumps always yield a new release/vX.Y name, so this is
+      # never an update. Push without --force: if the branch somehow already
+      # exists, it holds hotfix commits and must not be overwritten.
+      - name: Create release branch
+        run: |
+          MINOR_BRANCH="release/v$(echo "${{ steps.bump.outputs.version }}" | cut -d. -f1-2)"
+          git branch "${MINOR_BRANCH}" HEAD
+          git push origin "${MINOR_BRANCH}"
+          echo "Created release branch: ${MINOR_BRANCH}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ steps.bump.outputs.version }}" \
+            --target main \
+            --title "v${{ steps.bump.outputs.version }}" \
+            --generate-notes
+
+      - name: Summary
+        env:
+          DEPLOY: ${{ inputs.deploy }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          VERSION="v${{ steps.bump.outputs.version }}"
+          {
+            echo "## Release ${VERSION}"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Previous** | \`${{ steps.current.outputs.version }}\` |"
+            echo "| **New** | \`${{ steps.bump.outputs.version }}\` |"
+            echo "| **Bump** | \`${BUMP}\` |"
+            echo "| **Tag** | \`${VERSION}\` |"
+            echo "| **Commit** | \`$(git rev-parse --short HEAD)\` |"
+            echo ""
+            if [ "${DEPLOY}" = "true" ]; then
+              echo "The **Build, Push, and Deploy Ingestion** workflow will run next targeting **prod**."
+            else
+              echo "Deploy is off: the image is built and pushed but **not deployed to prod**. To deploy later:"
+              echo ""
+              echo "\`gh workflow run deploy.yml -f tag=${VERSION} -f environment=prod\`"
+            fi
+          } >> $GITHUB_STEP_SUMMARY
+
+  build-ingestion:
+    needs: release
+    uses: ./.github/workflows/build-push-ingestion-image.yml
+    with:
+      ref: v${{ needs.release.outputs.version }}
+      tag: v${{ needs.release.outputs.version }}
+      environment: prod
+      deploy: ${{ inputs.deploy }}
+    secrets: inherit

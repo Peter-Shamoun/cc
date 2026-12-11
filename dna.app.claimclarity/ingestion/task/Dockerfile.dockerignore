@@ -1,0 +1,6 @@
+# Build context for ingestion/task/Dockerfile: only the ingestion package, never local data or the venv.
+*
+!ingestion/
+**/__pycache__
+**/*.pyc
+**/.gitkeep

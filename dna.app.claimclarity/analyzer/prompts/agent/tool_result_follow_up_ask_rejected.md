@@ -1,0 +1,1 @@
+do not ask: this question continues the previous answer. Answer now with answer --sql "SELECT ...", then say "...", using the previous answer's measure, filters and period (its question was "{{previous_question}}"; its final SQL is above), changing only what this question changes, and stating your assumption in one short sentence in say.

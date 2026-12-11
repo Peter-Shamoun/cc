@@ -1,0 +1,190 @@
+# =============================================================================
+# Hotfix Release
+#
+# Automatically releases a hotfix when a PR is merged to a release branch.
+# Modelled on dna.app.agentflow's hotfix-release.yml.
+#
+# What it does:
+#   1. Triggers when a PR is merged to a release/v* branch
+#   2. Bumps the patch version in pyproject.toml
+#   3. Commits the change and creates an annotated tag
+#   4. Creates a GitHub Release with auto-generated notes
+#   5. Calls build-push-ingestion-image.yml (same vX.Y.Z tag, deploys to prod)
+#   6. Cherry-picks the hotfix and opens a backport PR to main
+# =============================================================================
+
+name: Hotfix Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - 'release/v*'
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: hotfix-release-${{ github.event.pull_request.base.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      hotfix_sha: ${{ steps.record.outputs.sha }}
+    steps:
+      - name: Checkout release branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Record hotfix merge SHA
+        id: record
+        run: |
+          echo "sha=${{ github.event.pull_request.merge_commit_sha }}" >> $GITHUB_OUTPUT
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Read current version
+        id: current
+        run: |
+          CURRENT=$(uv version --short)
+          echo "version=${CURRENT}" >> $GITHUB_OUTPUT
+          echo "Current version: ${CURRENT}"
+
+      - name: Bump patch version
+        id: bump
+        run: |
+          uv version --bump patch
+          NEW=$(uv version --short)
+          echo "version=${NEW}" >> $GITHUB_OUTPUT
+          echo "Bumped: ${{ steps.current.outputs.version }} → ${NEW}"
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit version bump
+        run: |
+          git add pyproject.toml uv.lock
+          git commit -m "hotfix: v${{ steps.bump.outputs.version }}"
+
+      - name: Create annotated tag
+        run: |
+          git tag -a "v${{ steps.bump.outputs.version }}" \
+            -m "Hotfix v${{ steps.bump.outputs.version }}"
+
+      - name: Push commit and tag
+        env:
+          RELEASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git push origin "${RELEASE_BRANCH}" --follow-tags
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          gh release create "v${{ steps.bump.outputs.version }}" \
+            --target "${RELEASE_BRANCH}" \
+            --title "v${{ steps.bump.outputs.version }}" \
+            --generate-notes
+
+      - name: Summary
+        env:
+          RELEASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## Hotfix v${{ steps.bump.outputs.version }}"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Previous** | \`${{ steps.current.outputs.version }}\` |"
+            echo "| **New** | \`${{ steps.bump.outputs.version }}\` |"
+            echo "| **Branch** | \`${RELEASE_BRANCH}\` |"
+            echo "| **Tag** | \`v${{ steps.bump.outputs.version }}\` |"
+            echo "| **Hotfix PR** | #${PR_NUMBER} |"
+          } >> $GITHUB_STEP_SUMMARY
+
+  build-ingestion:
+    needs: release
+    uses: ./.github/workflows/build-push-ingestion-image.yml
+    with:
+      ref: v${{ needs.release.outputs.version }}
+      tag: v${{ needs.release.outputs.version }}
+      environment: prod
+    secrets: inherit
+
+  backport:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Cherry-pick and create backport PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOTFIX_SHA: ${{ needs.release.outputs.hotfix_sha }}
+          VERSION: ${{ needs.release.outputs.version }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RELEASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          BACKPORT_BRANCH="backport/v${VERSION}-to-main"
+          git checkout -b "${BACKPORT_BRANCH}"
+
+          # Attempt cherry-pick — handle both squash and merge commits
+          CHERRY_PICK_SUCCESS=true
+          if ! git cherry-pick "${HOTFIX_SHA}" 2>/dev/null; then
+            git cherry-pick --abort 2>/dev/null || true
+            if ! git cherry-pick -m 1 "${HOTFIX_SHA}" 2>/dev/null; then
+              git cherry-pick --abort 2>/dev/null || true
+              CHERRY_PICK_SUCCESS=false
+            fi
+          fi
+
+          if [ "${CHERRY_PICK_SUCCESS}" = "true" ]; then
+            git push origin "${BACKPORT_BRANCH}"
+            gh pr create \
+              --base main \
+              --head "${BACKPORT_BRANCH}" \
+              --title "backport: v${VERSION} hotfix to main" \
+              --body "Auto-generated backport of hotfix #${PR_NUMBER} from \`${RELEASE_BRANCH}\`.
+
+          Prod has already been patched with v${VERSION}.
+
+          If this PR has conflicts, resolve them manually to ensure main includes the fix."
+          else
+            # Cherry-pick failed — create an empty commit so the PR exists as a reminder
+            git commit --allow-empty \
+              -m "backport: v${VERSION} (needs manual cherry-pick)"
+            git push origin "${BACKPORT_BRANCH}"
+            gh pr create \
+              --base main \
+              --head "${BACKPORT_BRANCH}" \
+              --title "backport: v${VERSION} hotfix to main (manual resolution needed)" \
+              --body "Auto-cherry-pick of hotfix #${PR_NUMBER} from \`${RELEASE_BRANCH}\` failed due to conflicts.
+
+          **Action required:** Manually cherry-pick commit \`${HOTFIX_SHA}\` onto this branch and resolve conflicts.
+
+          Prod has already been patched with v${VERSION}."
+          fi

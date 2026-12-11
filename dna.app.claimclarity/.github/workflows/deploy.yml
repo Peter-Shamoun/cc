@@ -1,0 +1,101 @@
+# =============================================================================
+# Deploy the Ingestion Image
+#
+# Deploys an already-pushed ingestion image to its ECS service by invoking the
+# deployer Lambda (.github/scripts/deploy.py), then waits for the service to
+# stabilise. Builds nothing. Modelled on dna.app.agentflow's deploy.yml.
+#
+# Triggers:
+#   - Reusable workflow_call     → called by build-push-ingestion-image.yml after a
+#                                  build, with the digest it pushed
+#   - Manual workflow_dispatch   → redeploy an existing image tag, e.g.
+#                                    gh workflow run deploy.yml -f tag=<sha> -f environment=dev
+#                                  Every build pushes a short-SHA tag to ECR as well as
+#                                  edge or the release tag, so any built commit can be deployed.
+# =============================================================================
+
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out the deploy script from. Defaults to the caller's ref."
+        required: false
+        type: string
+      tag:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+      ingestion_digest:
+        description: "Pins the deploy to this digest. Looked up in ECR by tag when empty."
+        required: false
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing image tag to deploy (short SHA, edge, or vX.Y.Z)"
+        required: true
+        type: string
+      environment:
+        description: "Deployment environment"
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    # One deploy per environment at a time, so a manual deploy can't race the one
+    # build-push-ingestion-image.yml runs. Queued rather than cancelled: cancelling a
+    # deploy mid-rollout gains nothing. The group name must differ from the caller's
+    # build-ingestion-<env>, which the calling run holds (a shared name deadlocks).
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout deploy script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+          sparse-checkout: .github/scripts
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy to ECS
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          DEPLOY_LAMBDA: ${{ vars.DEPLOY_LAMBDA_NAME }}
+          IMAGE_TAG: ${{ inputs.tag }}
+          REPOSITORY: ${{ vars.CLAIM_CLARITY_INGESTION_REPOSITORY_NAME }}
+          DIGEST: ${{ inputs.ingestion_digest }}
+        run: |
+          pip install boto3 --quiet
+
+          # Pass the digest only when the caller supplied one (the build job pushed it).
+          # Otherwise deploy.py looks it up in ECR by tag.
+          DIGEST_ARGS=()
+          [ -n "${DIGEST}" ] && DIGEST_ARGS=(--digest "${DIGEST}")
+
+          python .github/scripts/deploy.py \
+            --region "${AWS_REGION}" \
+            --lambda-function "${DEPLOY_LAMBDA}" \
+            --tag "${IMAGE_TAG}" \
+            --repository "${REPOSITORY}" \
+            "${DIGEST_ARGS[@]}" \
+            --wait

@@ -1,0 +1,15 @@
+{"type":"message.start","messageId":"m_1","conversationId":"c_1","contractVersion":"1.27.0","model":"scripted","parentId":"u_1","seq":0}
+{"type":"status","label":"Thinking","seq":1}
+{"type":"step.sql_running","stepId":"s_1","sql":"SELECT payer_name, SUM(paid_amount) AS paid_amount, COUNT(*) AS claims\nFROM gold.claim_837\nGROUP BY 1\nORDER BY paid_amount DESC","attempt":1,"purpose":"answer","label":"Running query","seq":2}
+{"type":"status","label":"Running query","seq":3}
+{"type":"step.sql_result","stepId":"s_1","ok":true,"elapsedMs":15,"rowCount":7,"columns":[{"name":"payer_name"},{"name":"paid_amount"},{"name":"claims"}],"seq":4}
+{"type":"status","label":"Reviewing the result (7 rows)","seq":5}
+{"type":"step.sql_running","stepId":"s_2","sql":"SELECT payer_name, SUM(paid_amount) AS paid_amount, COUNT(*) AS claims\nFROM gold.claim_837\nGROUP BY 1\nORDER BY paid_amount DESC","attempt":1,"purpose":"answer","label":"Confirming the result with the full table","seq":6}
+{"type":"status","label":"Confirming the result with the full table","seq":7}
+{"type":"step.sql_result","stepId":"s_2","ok":true,"elapsedMs":17,"rowCount":7,"columns":[{"name":"payer_name"},{"name":"paid_amount"},{"name":"claims"}],"seq":8}
+{"type":"step.check","stepId":"s_3","check":"verifier","verdict":"pass","message":"Result checks passed (7 rows).","action":"none","targetStepId":"s_2","seq":9}
+{"type":"status","label":"Writing answer","seq":10}
+{"type":"text.start","partId":"p_1","seq":11}
+{"type":"text.end","partId":"p_1","seq":12}
+{"type":"status","label":null,"seq":13}
+{"type":"message.end","messageId":"m_1","finishReason":"aborted","usage":{"queries":2,"elapsedMs":808,"latency":{"totalMs":808,"modelMs":700,"sqlMs":32,"stages":{"plan":730,"sql":33,"repair":0,"checks":42,"render":3},"firstEventMs":0,"firstStepMs":367},"costIsEstimate":true,"costUsd":0.0075,"tokens":{"input":2000,"output":100,"cacheRead":0,"cacheWrite":0},"models":[{"model":"scripted","role":"analyst","inputTokens":2000,"outputTokens":100,"costUsd":0.0075,"calls":2}]},"seq":14}

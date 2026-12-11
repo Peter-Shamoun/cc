@@ -1,0 +1,1 @@
+This is the complete result of your SQL, run in full: row_count is its true size and the rows are only the first ones. Nothing is recorded yet. Now send say "<one-paragraph answer>", written from this result: every number, date and name must come from it, and anything about rows you cannot see needs another sql command or must be left out.

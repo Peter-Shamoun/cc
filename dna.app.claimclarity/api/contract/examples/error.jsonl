@@ -1,0 +1,10 @@
+{"type":"message.start","messageId":"m_1","conversationId":"c_1","contractVersion":"1.27.0","model":"scripted","parentId":"u_1","seq":0}
+{"type":"status","label":"Thinking","seq":1}
+{"type":"step.sql_running","stepId":"s_1","sql":"SELECT COUNT(*) AS claims, SUM(charge_amount) AS charge_amount, SUM(paid_amount) AS paid_amount\nFROM gold.claim_837","attempt":1,"purpose":"answer","label":"Running query","seq":2}
+{"type":"status","label":"Running query","seq":3}
+{"type":"step.sql_result","stepId":"s_1","ok":true,"elapsedMs":7,"rowCount":1,"columns":[{"name":"claims"},{"name":"charge_amount"},{"name":"paid_amount"}],"seq":4}
+{"type":"status","label":"Reviewing the result (1 row)","seq":5}
+{"type":"status","label":null,"seq":6}
+{"type":"part","part":{"type":"error","id":"p_1","code":"internal","title":"Something went wrong","message":"The analysis failed. Try again.","retryable":true},"seq":7}
+{"type":"status","label":null,"seq":8}
+{"type":"message.end","messageId":"m_1","finishReason":"error","usage":{"queries":1,"elapsedMs":755,"latency":{"totalMs":755,"modelMs":0,"sqlMs":7,"stages":{"plan":722,"sql":7,"repair":0,"checks":24,"render":2},"firstEventMs":0,"firstStepMs":360},"costIsEstimate":true,"costUsd":0.0},"sources":[{"id":"src_1","kind":"view","name":"gold.claim_837","label":"Claims","role":"explored","description":"One row per claim submission with billed, allowed and paid amounts, payer and status.","stepIds":["s_1"]}],"seq":9}

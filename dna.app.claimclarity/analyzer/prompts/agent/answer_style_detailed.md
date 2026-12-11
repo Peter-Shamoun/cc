@@ -1,0 +1,1 @@
+The user asked for a more detailed version of your earlier answer. Answer the same question again, with more depth: explain how the result was computed (population, filters, date range, definitions used), what stands out in the result and why it matters, and the assumptions and caveats in plain words. Every number still comes from your final SQL.

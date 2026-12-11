@@ -1,0 +1,1 @@
+Use exact values from 'matches' in filters. If several fit the question, use all of them and say which in the answer. close_matches_not_shown counts close values beyond these: find them with sql when they matter.

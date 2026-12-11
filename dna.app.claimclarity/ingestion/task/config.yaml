@@ -1,0 +1,8 @@
+# Example deployment with synthetic paths. This file holds no credentials. Unset keys take the defaults in README.md.
+# An environment variable named like a key, in any case (QUEUE_URL, SILVER_URI, BUCKET, ...), overrides it (settings.py).
+# Sources are s3://<bucket>/<org_alias>/<ai_remits|ai_submissions>/input/; PARSED files move to .../processed/ and
+# REJECTED files to .../rejections/, as <name>.<sha256>.
+bucket: example-labcorp
+org_alias: example-org
+queue_url: https://sqs.us-west-2.amazonaws.com/000000000000/example-labcorp-ingestion
+silver_uri: s3://example-labcorp/silver/

@@ -1,0 +1,4 @@
+# What jobs/load_silver.py and jobs/build_gold.py need on SageMaker (the app's full install is not).
+duckdb==2.0.0
+boto3>=1.36
+pyarrow>=15

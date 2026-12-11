@@ -1,0 +1,12 @@
+{"type":"message.start","messageId":"m_1","conversationId":"c_1","contractVersion":"1.27.0","model":"scripted","parentId":"u_1","seq":0}
+{"type":"status","label":"Thinking","seq":1}
+{"type":"status","label":"Exploring the schema","seq":2}
+{"type":"step.explore","stepId":"s_1","probe":"request_escalation","summary":"Reason: gold.* has no appeal outcomes; checking whether the delivered EDI files record them","target":"lossless.*","elapsedMs":64,"seq":3}
+{"type":"status","label":"Deciding the next step","seq":4}
+{"type":"status","label":"Exploring the schema","seq":5}
+{"type":"step.explore","stepId":"s_2","probe":"list_views","summary":"1 views","target":"lossless.*","elapsedMs":2,"seq":6}
+{"type":"status","label":"Deciding the next step","seq":7}
+{"type":"status","label":null,"seq":8}
+{"type":"part","part":{"type":"abstain","id":"p_1","category":"out_of_scope","reason":"This data doesn't include **appeals, prior authorizations or forecasts**, so I can't answer that reliably. I can work with claims, payers, service dates, charges, payments and denial codes.","suggestions":[{"id":"g_1","text":"Denial rate by payer"},{"id":"g_2","text":"Paid amount trend by month"},{"id":"g_3","text":"How many claims are there?"}]},"seq":9}
+{"type":"status","label":null,"seq":10}
+{"type":"message.end","messageId":"m_1","finishReason":"abstain","usage":{"queries":0,"elapsedMs":1207,"latency":{"totalMs":1207,"modelMs":1050,"sqlMs":0,"stages":{"plan":1156,"sql":0,"repair":0,"checks":51,"render":0},"firstEventMs":0,"firstStepMs":433},"costIsEstimate":true,"costUsd":0.01125,"tokens":{"input":3000,"output":150,"cacheRead":0,"cacheWrite":0},"models":[{"model":"scripted","role":"analyst","inputTokens":3000,"outputTokens":150,"costUsd":0.01125,"calls":3}]},"seq":11}

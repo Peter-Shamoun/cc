@@ -1,0 +1,236 @@
+# =============================================================================
+# Build, Push, and Deploy the Ingestion Docker Image
+#
+# Builds the ingestion task image (ingestion/task/Dockerfile), pushes it to ECR,
+# then deploys it to its ECS service through deploy.yml, which invokes the
+# deployer Lambda. Manual runs and callers can set deploy to false to build and
+# push only; pushes to main do the same when the merged PR has the no-deploy-dev
+# label. Modelled on dna.app.agentflow's build-push-ingestion-image.yml.
+#
+# Triggers:
+#   - Push to main               → dev deployment (tags: edge + SHA), only when the
+#                                  push changes what goes into the image (ingestion/)
+#                                  or how it's deployed (.github/scripts/deploy.py)
+#   - Reusable workflow_call     → called by cut-release.yml and hotfix-release.yml
+#                                  for prod: vX.Y.Z + latest + SHA
+#   - Manual workflow_dispatch   → custom tag and environment; deploy optional
+# =============================================================================
+
+name: Build, Push, and Deploy Ingestion
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out (tag, branch, or SHA). Defaults to the caller's ref."
+        required: false
+        type: string
+      tag:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+      deploy:
+        description: "Deploy the pushed image. False builds and pushes only."
+        required: false
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to build and push"
+        required: true
+        type: string
+      environment:
+        description: "Deployment environment"
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
+      deploy:
+        description: "Deploy after pushing. Uncheck to build and push only."
+        required: true
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    # Only what goes into the image (Dockerfile.dockerignore lets in ingestion/ alone), or
+    # decides how it's deployed. Edits to the workflow files themselves don't redeploy;
+    # run this workflow or deploy.yml by hand to try them out.
+    paths:
+      - "ingestion/**"
+      - ".github/scripts/deploy.py"
+
+# Push to main (dev): cancel any in-flight run — only the latest commit matters.
+# workflow_call / workflow_dispatch: queue rather than cancel (intentional invocations).
+concurrency:
+  group: build-ingestion-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    # workflow_call / workflow_dispatch → caller's choice | main push → dev
+    environment: ${{ inputs.environment || 'dev' }}
+    permissions:
+      id-token: write
+      contents: read
+      # Reads the no-deploy-dev label off the merged PR
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.params.outputs.tag }}
+      sha: ${{ steps.params.outputs.sha }}
+      ingestion_digest: ${{ steps.build.outputs.digest }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - name: Determine build parameters
+        id: params
+        env:
+          # Passed through env, never inlined into the script, so a crafted input can't inject shell
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            # workflow_call or workflow_dispatch — use the provided tag
+            TAG="$INPUT_TAG"
+          else
+            # Main branch push (dev) — use rolling "edge" tag
+            TAG="edge"
+          fi
+          if ! [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid image tag '$TAG' (allowed: letters, digits, '.', '_', '-')"
+            exit 1
+          fi
+          if [ "$TAG" = "latest" ]; then
+            echo "::error::Don't pass 'latest' as the tag; prod builds push :latest automatically"
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+          # Only push :latest for prod releases
+          if [ "$INPUT_ENVIRONMENT" = "prod" ]; then
+            echo "push_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        run: |
+          aws ecr get-login-password --region ${{ vars.AWS_REGION }} | \
+            docker login --username AWS --password-stdin \
+            ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
+          echo "registry=${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com" >> $GITHUB_OUTPUT
+
+      - name: Build and push ingestion image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          # Repository root, as the Dockerfile expects; Dockerfile.dockerignore limits it to ingestion/
+          context: .
+          file: ingestion/task/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ vars.CLAIM_CLARITY_INGESTION_REPOSITORY_NAME }}:${{ steps.params.outputs.tag }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ vars.CLAIM_CLARITY_INGESTION_REPOSITORY_NAME }}:${{ steps.params.outputs.sha }}
+            ${{ steps.params.outputs.push_latest == 'true' && format('{0}/{1}:latest', steps.login-ecr.outputs.registry, vars.CLAIM_CLARITY_INGESTION_REPOSITORY_NAME) || '' }}
+
+      - name: Output image tags
+        env:
+          TAG: ${{ steps.params.outputs.tag }}
+          SHA: ${{ steps.params.outputs.sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_INGESTION_REPO: ${{ vars.CLAIM_CLARITY_INGESTION_REPOSITORY_NAME }}
+        run: |
+          {
+            echo "## Published Image"
+            echo ""
+            echo "**Tag:** \`${TAG}\`"
+            echo "**SHA:** \`${SHA}\`"
+            echo "**Digest:** \`${DIGEST}\`"
+            echo ""
+            echo "- \`${ECR_REGISTRY}/${ECR_INGESTION_REPO}:${TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Pushes to main deploy unless the merged PR has the no-deploy-dev label. Other
+      # triggers follow the deploy input. Runs after the push, so a failed PR lookup
+      # leaves the image pushed and fails the run visibly rather than guessing.
+      - name: Decide whether to deploy
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DEPLOY: ${{ inputs.deploy }}
+        run: |
+          if [ "${EVENT_NAME}" != "push" ]; then
+            echo "deploy=${INPUT_DEPLOY}" >> $GITHUB_OUTPUT
+            [ "${INPUT_DEPLOY}" = "true" ] || echo "reason=Deploy was turned off for this run." >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # The merged PR that introduced this commit. A direct push has none and deploys.
+          PR=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq \
+            '[.[] | select(.merged_at != null and any(.labels[]; .name == "no-deploy-dev"))
+             | .number] | first // empty')
+          if [ -n "${PR}" ]; then
+            echo "deploy=false" >> $GITHUB_OUTPUT
+            echo "reason=PR #${PR} has the no-deploy-dev label." >> $GITHUB_OUTPUT
+          else
+            echo "deploy=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Note skipped deploy
+        if: steps.decide.outputs.deploy != 'true'
+        env:
+          TAG: ${{ steps.params.outputs.tag }}
+          ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+          REASON: ${{ steps.decide.outputs.reason }}
+        run: |
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Not deployed" >> $GITHUB_STEP_SUMMARY
+          echo "${REASON} To deploy this image later:" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "\`gh workflow run deploy.yml -f tag=${TAG} -f environment=${ENVIRONMENT}\`" >> $GITHUB_STEP_SUMMARY
+
+  # ---------------------------------------------------------------------------
+  # Deploy — deploy.yml invokes the deployer Lambda and waits for ECS to
+  # stabilise. It's a separate workflow so an existing image can be deployed
+  # on its own (workflow_dispatch) without rebuilding.
+  #
+  # Skipped when the build job decided not to deploy (see "Decide whether to deploy").
+  # ---------------------------------------------------------------------------
+  deploy:
+    needs: build-and-push
+    if: needs.build-and-push.outputs.deploy == 'true'
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ inputs.ref || '' }}
+      tag: ${{ needs.build-and-push.outputs.tag }}
+      environment: ${{ inputs.environment || 'dev' }}
+      ingestion_digest: ${{ needs.build-and-push.outputs.ingestion_digest }}
+    secrets: inherit

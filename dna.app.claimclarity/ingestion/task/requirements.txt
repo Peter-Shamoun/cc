@@ -1,0 +1,7 @@
+boto3>=1.43                  # conditional CopyObject (IfNoneMatch) and DeleteObject (IfMatch) for the archive
+duckdb==2.0.0
+pyarrow>=15
+pydantic>=2
+pydantic-settings>=2.3    # an environment variable named like a setting overrides its YAML value
+PyYAML>=6
+structlog>=25.5.0        # JSON logs with a "message" key (Splunk), as AgentFlow logs

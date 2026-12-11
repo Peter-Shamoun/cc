@@ -1,0 +1,1 @@
+Earlier turns of this conversation come before the user question: each earlier question, then its answer and final SQL. A follow-up continues the previous answer: keep its measure, filters and time window unless the user changes them.

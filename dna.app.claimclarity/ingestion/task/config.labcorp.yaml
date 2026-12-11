@@ -1,0 +1,3 @@
+# LabCorp deployment (ECS: 4 vCPU, 24 GB, 200 GiB ephemeral storage). Every other key takes its default (README.md).
+queue_url: ""                            # set once claimclarity-labcorp-ingestion exists; empty fails at startup
+exit_when_idle_seconds: null             # runs as an ECS service, so it never stops itself (set e.g. 600 for a scheduled RunTask)

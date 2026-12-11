@@ -1,0 +1,1 @@
+You stopped without a final command, so the user has no answer yet: a command written in your reply is not run. Finish now by calling the claimclarity tool with answer --sql "SELECT ..." and then say "..." from the queries you already ran, stating your assumption in one short sentence, or with refuse "<reason>" if the data cannot answer it. Do not ask.

@@ -1,0 +1,8 @@
+{"type":"message.start","messageId":"m_1","conversationId":"c_1","contractVersion":"1.27.0","model":"scripted","parentId":"u_1","seq":0}
+{"type":"status","label":"Thinking","seq":1}
+{"type":"status","label":"Exploring the schema","seq":2}
+{"type":"step.explore","stepId":"s_1","probe":"request_escalation","summary":"Reason: gold.claim_837 has no file parse status; the delivered EDI files are needed","target":"lossless.*","elapsedMs":5,"seq":3}
+{"type":"status","label":"Deciding the next step","seq":4}
+{"type":"status","label":null,"seq":5}
+{"type":"status","label":null,"seq":6}
+{"type":"message.end","messageId":"m_1","finishReason":"aborted","usage":{"queries":0,"elapsedMs":387,"latency":{"totalMs":387,"modelMs":0,"sqlMs":0,"stages":{"plan":387,"sql":0,"repair":0,"checks":0,"render":0},"firstEventMs":0,"firstStepMs":374},"costIsEstimate":true,"costUsd":0.0},"seq":7}

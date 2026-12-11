@@ -1,0 +1,2 @@
+Answer the question from this customer's claims and remittances. The SQL you submit must itself compute the answer. Use the schema below and the tools to run the query, and fix it if it errors or the result looks wrong.
+The user's message starts with today's date. Resolve relative dates ("last month", "this quarter", "YTD") against it, and run coverage first to get the dates this customer's data covers: say in the answer when the period asked for is not fully covered, and never quote a date range from anywhere else.

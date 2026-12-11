@@ -1,0 +1,1 @@
+Give every sql a --why: what the query checks, in plain words for the user, who sees it live as "Checking <why>" (for example --why "which Humana payer names have denials in the period" or --why "the top 10 denied claims by billed amount"). No SQL, column names or ids in it.

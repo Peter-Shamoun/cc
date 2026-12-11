@@ -1,0 +1,1 @@
+The user asked for a more concise version of your earlier answer. Answer the same question again, shorter: lead with the key number or fact, cut background and repetition, and keep every assumption and caveat that changes how the result reads. Show a table only when the answer needs it.
