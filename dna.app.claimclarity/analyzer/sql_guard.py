@@ -122,7 +122,23 @@ def _checked_sql(sql: str, escalate: bool) -> str:
     return tree.sql(dialect='duckdb')
 
 
-JOINS_WITHOUT_EQUALITY_KEY = frozenset({"CROSS_PRODUCT", "NESTED_LOOP_JOIN", "BLOCKWISE_NL_JOIN",
+DATE_PREDICATE_COLUMNS = frozenset({"bpr16_effective_date", "bht04_date", "dtm472_service_date", "dtp472_service_date",
+                                    "stc02_status_effective_date", "received_month"})
+_DATE_COMPARISONS = (exp.EQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
+
+
+def relations_read(sql: str) -> set[str]:
+    return {f"{table.db}.{table.name}".lower() for table in sqlglot.parse_one(sql, read="duckdb").find_all(exp.Table)
+            if table.db}
+
+
+def has_date_predicate(sql: str) -> bool:
+    return any(column.name.lower() in DATE_PREDICATE_COLUMNS
+               for comparison in sqlglot.parse_one(sql, read="duckdb").find_all(*_DATE_COMPARISONS)
+               for column in comparison.find_all(exp.Column))
+
+
+JOINS_WITHOUT_EQUALITY_KEY =frozenset({"CROSS_PRODUCT", "NESTED_LOOP_JOIN", "BLOCKWISE_NL_JOIN",
                                         "PIECEWISE_MERGE_JOIN"})
 MAX_ROW_PAIRS_WITHOUT_JOIN_KEY = 100_000_000
 

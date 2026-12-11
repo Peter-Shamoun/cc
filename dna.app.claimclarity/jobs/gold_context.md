@@ -491,7 +491,9 @@ plan dates and the insured person have no column: call refuse.
   without such rows is not returned.
 - **Speed.** The line and adjustment tables are very large and a query that times out is wasted. Filter on the date
   column the question names before any join, and aggregate in a subquery or CTE before joining. After a timeout,
-  narrow the scope or aggregate first; do not retry the same query shape.
+  narrow the scope or aggregate first; do not retry the same query shape. coverage gives each table's row count: on a
+  table above 50 million rows, the first query always carries a date range of at most 12 months unless the question
+  needs the whole history, and then aggregates in one pass.
 - **Joins are rarely needed.** If you do need one:
 <!-- only: 835_837 -->
   - `gold.line_835.claim_payment_uid = gold.claim_835.claim_payment_uid`, `gold.claim_835.payment_uid = gold.payment_835.payment_uid`,
