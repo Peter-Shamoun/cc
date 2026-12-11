@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from analyzer.sql_guard import check_plan_cost, explain_statement, guard, guard_count
 
+from analyzer import name_literals as name_literal_checks
 from analyzer.config import AnalyzerConfig
 from analyzer.opener import SessionOpener
 
@@ -327,6 +328,12 @@ class ToolLayer:
         reused = None
         try:
             safe = guard(sql, row_limit, self.escalated, for_final_answer=is_final_answer_rerun)
+            unknown_names = [message for column, literal, case_insensitive in name_literal_checks.name_literals(sql)
+                             if (values := name_literal_checks.stored_values(self, column)) is not None
+                             and (message := name_literal_checks.unknown_name_message(
+                                 column, literal, values, case_insensitive=case_insensitive))]
+            if unknown_names:
+                raise ToolError(" ".join(unknown_names))
             reused = self._complete_results.get(memo_key) if is_final_answer_rerun else None
             if reused is not None:
                 columns, fetched = reused
@@ -346,7 +353,8 @@ class ToolLayer:
         except Exception as exc:  # noqa: BLE001 - the model sees the message
             elapsed = self._charge_query_seconds(started)
             self.last_query_stopped_on_time_limit = isinstance(exc, QueryTimeout)
-            message = str(exc).splitlines()[0][:500] if str(exc) else type(exc).__name__
+            message = (str(exc) if isinstance(exc, ToolError)
+                       else str(exc).splitlines()[0][:500] if str(exc) else type(exc).__name__)
             self._audit(audit_event, ok=False, sql=sql[:500], error=message, relation=relation,
                         escalated=self.escalated, seconds=elapsed)
             raise ToolError(message) from None
