@@ -32,7 +32,7 @@ DEFAULT_AWS_PROFILE = "apiservice"
 PAID_SWITCH_ENV = "CLAIMCLARITY_API_ALLOW_PAID_API"
 PAID_SWITCH_VALUE = "i-understand-this-calls-a-paid-model-api"
 BEDROCK_MAX_TOKENS = 16000
-ANALYZER_THINKING_EFFORT = "high"
+ANALYZER_EFFORTS = ("low", "medium", "high")
 SCRIPTED_MODEL_LABEL = "scripted"
 DEFAULT_TIME_ZONE = "America/Los_Angeles"
 
@@ -54,6 +54,7 @@ class AnalyzerSettings:
     aws_region: str | None = field(default_factory=lambda: os.environ.get("CLAIMCLARITY_AWS_REGION") or None)
     time_zone: str = field(default_factory=lambda: os.environ.get("CLAIMCLARITY_API_TIME_ZONE") or DEFAULT_TIME_ZONE)
     paid_api_allowed: bool = field(default_factory=paid_api_enabled)
+    analyzer_effort: str = field(default_factory=lambda: os.environ.get("CLAIMCLARITY_ANALYZER_EFFORT") or "high")
 
     @property
     def paid(self) -> bool:
@@ -63,6 +64,9 @@ class AnalyzerSettings:
         if self.model_kind not in ANALYZER_MODEL_KINDS:
             raise AnalyzerConfigurationError(f"CLAIMCLARITY_API_ANALYZER_MODEL={self.model_kind!r}; expected one of "
                                              f"{', '.join(ANALYZER_MODEL_KINDS)}")
+        if self.analyzer_effort not in ANALYZER_EFFORTS:
+            raise AnalyzerConfigurationError(f"CLAIMCLARITY_ANALYZER_EFFORT={self.analyzer_effort!r}; expected one of "
+                                             f"{', '.join(ANALYZER_EFFORTS)}")
         try:
             ZoneInfo(self.time_zone)
         except (ZoneInfoNotFoundError, ValueError):
@@ -136,32 +140,44 @@ class StrandsAnalyzer:
         def open_run() -> B1Run:
             return B1Run(opener, previous_turn=history[-1] if history else None, question=question)
 
-        run_opening = None
+        run_opening = clarify_deciding = acknowledgment = None
         if self.clarify_gate is not None:
-            opening = ThreadPoolExecutor(max_workers=1, thread_name_prefix="session-open")
+            opening = ThreadPoolExecutor(max_workers=2, thread_name_prefix="session-open")
             run_opening = opening.submit(open_run)
+            clarify_deciding = opening.submit(self.clarify_gate.try_ask, question, list(history), tenant, tap,
+                                              cancelled, self.today(), answer_style)
             opening.shutdown(wait=False)
+
+        def clarified() -> AnalyzerAnswer | None:
+            nonlocal acknowledgment
             try:
-                scope_or_question = self.clarify_gate.try_ask(question, list(history), tenant, tap, cancelled,
-                                                            self.today(), answer_style)
+                scope_or_question = clarify_deciding.result() if clarify_deciding is not None else None
             except BaseException:
                 run_opening.add_done_callback(_close_unused_run)
                 raise
             if scope_or_question is not None:
                 run_opening.add_done_callback(_close_unused_run)
-                return scope_or_question
-        acknowledgment = (self.acknowledger.start(question, list(history), tap, cancelled, tenant)
-                          if self.acknowledger is not None else None)
+            elif self.acknowledger is not None:
+                acknowledgment = self.acknowledger.start(question, list(history), tap, cancelled, tenant)
+            return scope_or_question
+
         try:
-            run = run_opening.result() if run_opening is not None else open_run()
+            try:
+                run = run_opening.result() if run_opening is not None else open_run()
+            except Exception:
+                scope_or_question = clarified()
+                if scope_or_question is not None:
+                    return scope_or_question
+                raise
             return self._answer(question, tap, cancelled, opener, scenario, history, answer_style, previous_answer,
-                                run)
+                                run, clarified)
         finally:
             if acknowledgment is not None:
                 acknowledgment.close()
 
     def _answer(self, question: str, tap, cancelled: threading.Event, opener, scenario: str | None,
-                history: list[dict], answer_style: str | None, previous_answer: str, run: B1Run) -> AnalyzerAnswer:
+                history: list[dict], answer_style: str | None, previous_answer: str, run: B1Run,
+                clarified) -> AnalyzerAnswer:
         today = self.today()
 
         def run_b1(command_hold: CommandHold | None = None) -> AnalyzerAnswer:
@@ -171,9 +187,10 @@ class StrandsAnalyzer:
                                    previous_answer=previous_answer, command_hold=command_hold)
 
         if self.clarify_gate is None and self.prior_result_gate is None:
-            return self._recorded(run_b1(), tap)
+            return clarified() or self._recorded(run_b1(), tap)
         if not self._prepared_for_parallel_start(run):
-            answer = self._gate_answer(question, history, run, tap, cancelled, answer_style, prior_decision=None)
+            answer = clarified() or self._gate_answer(question, history, run, tap, cancelled, answer_style,
+                                                      prior_decision=None)
             return answer if answer is not None else self._recorded(run_b1(), tap)
         command_hold = CommandHold()
         workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="beside-gates")
@@ -184,7 +201,8 @@ class StrandsAnalyzer:
         workers.shutdown(wait=False)
         b1_running.add_done_callback(lambda finished: self._record_abandoned_b1(finished, command_hold, tap))
         try:
-            answer = self._gate_answer(question, history, run, tap, cancelled, answer_style, prior_decision)
+            answer = clarified() or self._gate_answer(question, history, run, tap, cancelled, answer_style,
+                                                      prior_decision)
             if answer is not None:
                 return answer
             command_hold.release()
@@ -244,7 +262,7 @@ def build_analyzer(settings: AnalyzerSettings, *, signed_in_customer_data: bool,
     settings.check(signed_in_customer_data=signed_in_customer_data)
     if settings.model_kind == "bedrock":
         make_model = bedrock_model_factory(settings, session_factory)
-        make_analyzer_model = bedrock_model_factory(settings, session_factory, effort=ANALYZER_THINKING_EFFORT)
+        make_analyzer_model = bedrock_model_factory(settings, session_factory, effort=settings.analyzer_effort)
         return StrandsAnalyzer(settings, make_analyzer_model, settings.strands_model_id,
                                clarify_gate=ClarifyGate(make_model, settings.strands_model_id),
                                acknowledger=Acknowledger(make_model, settings.strands_model_id),
