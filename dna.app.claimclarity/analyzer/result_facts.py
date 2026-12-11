@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 DATE_LIKE = re.compile(r"^\d{4}-\d{2}(-\d{2})?")
 
@@ -57,3 +58,13 @@ def sorted_by(columns: list[str], rows: list) -> str:
         if all(first >= second for first, second in pairs):
             return f"{column} descending"
     return "no column"
+
+
+def ascending_date_column(columns: list[str], all_rows: list) -> str | None:
+    for index, column in enumerate(columns):
+        values = [row[index] for row in all_rows if row[index] is not None]
+        if not all(isinstance(value, date) or isinstance(value, str) and DATE_LIKE.match(value) for value in values):
+            continue
+        if len(set(values)) >= 2 and all(first <= second for first, second in zip(values, values[1:])):
+            return column
+    return None

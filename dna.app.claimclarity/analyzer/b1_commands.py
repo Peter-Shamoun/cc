@@ -11,7 +11,7 @@ from analyzer.config import TABLE_PREVIEW_ROWS, AnalyzerConfig
 from analyzer.gold_schema import data_coverage_line
 from analyzer.prompt_files import fill_prompt, load_prompt
 from analyzer.table_claims import WHOLE_TABLE_CLAIM, table_shows, whole_table_claim_rejected
-from analyzer.result_facts import column_facts, row_objects, sorted_by
+from analyzer.result_facts import ascending_date_column, column_facts, row_objects, sorted_by
 from analyzer.say_check import unsupported_statements
 from analyzer.tools import ToolError, ToolLayer, clarification_request
 
@@ -157,6 +157,13 @@ class B1Run:
                 raise ToolError(f"table SQL failed: {exc}") from None
         if shown is not None and is_single_value(shown["columns"], shown["row_count"]):
             shown_sql, shown, chart = None, None, None
+        trend_column = (ascending_date_column(shown["columns"], shown["all_rows"])
+                        if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS else None)
+        if trend_column is not None:
+            raise ToolError(f"this trend has {shown['row_count']} rows ordered by {trend_column} ascending and the table "
+                            f"shows only the first {TABLE_PREVIEW_ROWS}, which hides the latest ones. Order it by "
+                            f"{trend_column} DESC so the table shows the latest {TABLE_PREVIEW_ROWS} (a chart still runs "
+                            "oldest to newest, and the CSV has every row), or group to fewer rows (quarters or years).")
         charts = checked_chart_choices(chart, shown["columns"], shown["all_rows"]) if chart is not None else []
         warnings = list(digest.get("warnings") or [])
         self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, charts=charts,

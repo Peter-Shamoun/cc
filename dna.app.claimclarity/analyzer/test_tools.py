@@ -139,6 +139,27 @@ def test_answer_gives_the_rows_the_user_sees_and_facts_over_every_row():
     assert drafted["sorted_by"] == "claims descending"
 
 
+TREND_SQL = ("SELECT (DATE '2021-01-01' + INTERVAL (CAST(right(n1_pr_payer_name, 2) AS INTEGER)) MONTH)::DATE "
+             "AS payment_month, CAST(right(n1_pr_payer_name, 2) AS INTEGER) AS claims FROM gold.claim_835 ORDER BY 1")
+
+
+def test_a_trend_longer_than_the_table_ordered_by_date_ascending_is_rejected():
+    run = B1Run(InMemoryOpener([f"PAYER {number:02d}" for number in range(60)]))
+    with pytest.raises(ToolError, match="this trend has 60 rows ordered by payment_month ascending"):
+        run.run_command("answer", {"sql": TREND_SQL, "table": "result"})
+
+
+def test_a_trend_longer_than_the_table_ordered_by_date_descending_is_accepted():
+    run = B1Run(InMemoryOpener([f"PAYER {number:02d}" for number in range(60)]))
+    drafted = run.run_command("answer", {"sql": TREND_SQL + " DESC", "table": "result"})
+    assert drafted["row_count"] == 60 and drafted["rows_the_user_sees"][0]["payment_month"] == "2025-12-01"
+
+
+def test_a_short_trend_ordered_by_date_ascending_is_accepted():
+    run = B1Run(InMemoryOpener([f"PAYER {number:02d}" for number in range(10)]))
+    assert run.run_command("answer", {"sql": TREND_SQL, "table": "result"})["row_count"] == 10
+
+
 def test_say_is_rejected_twice_for_unsupported_statements_then_accepted():
     run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
     run.run_command("answer", {"sql": "SELECT count(*) AS payers FROM gold.claim_835"})
