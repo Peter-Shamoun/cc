@@ -140,7 +140,7 @@ def test_allowed_scope_reaches_the_existing_analyzer(monkeypatch, question):
         monkeypatch, ClarifyDecision(scope="allowed", needs_question=False, reason="signed-in lab"))
     analyzer = StrandsAnalyzer(AnalyzerSettings(model_kind="scripted"), forbidden, "scripted", clarify_gate=gate)
     expected = AnalyzerAnswer(kind="reply", text="Synthetic result")
-    monkeypatch.setattr(analyzer, "_answer", lambda *_: expected)
+    monkeypatch.setattr(analyzer, "_answer", lambda *arguments: arguments[-1]() or expected)
     opener, _ = unread_session_opener()
     assert analyzer.answer(question, Tap(), threading.Event(), opener) is expected
 

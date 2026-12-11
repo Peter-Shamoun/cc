@@ -1,13 +1,44 @@
 # product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 0.4 s | per-question 30 s | memory 2GB (LakeViews default)
 
 ======== [1] sql "SELECT clp01_patient_control_number, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
--------- tool result to the model (41 chars, 0.997 s, query seconds used 1.0):
+-------- tool result to the model (41 chars, 0.436 s, query seconds used 0.4):
 ERROR: query exceeded the 0.4s time limit
 
 ======== [2] sql "SELECT clp01_patient_control_number, cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1, 2 ORDER BY 3 DESC"
--------- tool result to the model (199 chars, 0.003 s, query seconds used 1.0):
+-------- tool result to the model (199 chars, 0.003 s, query seconds used 0.4):
 ERROR: an earlier query over gold.adjustment_835 ran out of time, and this one also reads all of it. Add a date range (run coverage for the dates) covering at most 12 months, or read a smaller table.
 
 ======== [3] sql "SELECT cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 WHERE bpr16_effective_date >= DATE '2026-11-01' GROUP BY 1"
--------- tool result to the model (41 chars, 0.668 s, query seconds used 1.6):
+-------- tool result to the model (41 chars, 0.404 s, query seconds used 0.8):
 ERROR: query exceeded the 0.4s time limit
+Traceback (most recent call last):
+  File "/home/user/cc/claimclarity_eval/replay.py", line 308, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/cc/claimclarity_eval/replay.py", line 302, in main
+    run.tools.session.con.close()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+_duckdb.ResourceInUseException: Resource In Use Error: connection is busy with another call; it refuses instead of waiting, so use a separate connection from cursor()
+nanobind: leaked 29 instances!
+nanobind: leaked 2 keep_alive records!
+nanobind: leaked 6 types!
+ - leaked type "_duckdb._sqltypes.DuckDBPyType"
+ - leaked type "_duckdb.DuckDBPyConnection"
+ - leaked type "FunctionNullHandling"
+ - leaked type "PythonUDFType"
+ - leaked type "ExplainType"
+ - leaked type "PythonExceptionHandling"
+nanobind: leaked 84 functions!
+ - leaked function "dtype"
+ - leaked function "list_type"
+ - leaked function "string_type"
+ - leaked function "_register_values"
+ - leaked function "append"
+ - leaked function ""
+ - leaked function "appender"
+ - leaked function "__init__"
+ - leaked function "disable_profiling"
+ - leaked function "rollback"
+ - ... skipped remainder
+nanobind: this is likely caused by a reference counting issue in the binding code.
+See https://nanobind.readthedocs.io/en/latest/refleaks.html
