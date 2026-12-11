@@ -5,6 +5,7 @@ from typing import Callable
 
 import duckdb
 
+from .reference_codes import CARC_DESCRIPTIONS, CATEGORY_OF_CARC, DENIAL_CARCS, PROCEDURE_CODES, RARC_DESCRIPTIONS
 from .semantic_layer import APPEND_RELATIONS
 
 
@@ -34,6 +35,7 @@ def open_hardened_connection(lake_views: LakeViews, escalate: bool,
         for i, prefix in enumerate(prefixes):
             con.execute(lake_views.secret_sql(prefix, f"s3_gold_{i}"))
     con.execute("CREATE SCHEMA gold")
+    create_reference_tables(con)
     for relation, view_sql in lake_views.view_sql_by_relation.items():
         if relation.startswith("gold."):
             con.execute(f"CREATE VIEW {relation} AS {view_sql}")
@@ -55,6 +57,19 @@ def open_hardened_connection(lake_views: LakeViews, escalate: bool,
     con.execute("SET enable_external_access = false")
     con.execute("SET lock_configuration = true")
     return con
+
+
+def create_reference_tables(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute("CREATE TABLE gold.carc_code(cas_reason_code VARCHAR, description VARCHAR, "
+                "is_denial_reason BOOLEAN, denial_category VARCHAR)")
+    con.executemany("INSERT INTO gold.carc_code VALUES (?, ?, ?, ?)",
+                    [(code, description, code in DENIAL_CARCS, CATEGORY_OF_CARC.get(code))
+                     for code, description in CARC_DESCRIPTIONS.items()])
+    con.execute("CREATE TABLE gold.rarc_code(remark_code VARCHAR, description VARCHAR)")
+    con.executemany("INSERT INTO gold.rarc_code VALUES (?, ?)", list(RARC_DESCRIPTIONS.items()))
+    con.execute("CREATE TABLE gold.procedure_code(procedure_code VARCHAR, description VARCHAR, category VARCHAR)")
+    con.executemany("INSERT INTO gold.procedure_code VALUES (?, ?, ?)",
+                    [(code, description, category) for code, (description, category) in PROCEDURE_CODES.items()])
 
 
 def refuse_identifier_columns(con: duckdb.DuckDBPyConnection) -> None:

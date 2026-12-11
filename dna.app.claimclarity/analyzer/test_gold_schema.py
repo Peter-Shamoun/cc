@@ -16,7 +16,8 @@ def block_of(*families: str) -> str:
 def test_the_block_names_exactly_the_tables_of_the_families_the_lake_holds(families):
     block = block_of(*families)
     named = set(re.findall(r"gold\.(\w+)", block))
-    assert named == {table for family in families for table in GOLD_FAMILIES[family]}
+    reference_tables = {"carc_code", "rarc_code", "procedure_code"} if "835_837" in families else set()
+    assert named == {table for family in families for table in GOLD_FAMILIES[family]} | reference_tables
     assert "NOT_IN_GOLD" not in block and "<!--" not in block
 
 

@@ -62,4 +62,12 @@ def _load_procedure_codes() -> dict[str, tuple[str, str]]:
         return {row["code"]: (row["description"], row["category"]) for row in rows}
 
 
+def _load_x12_code_descriptions(code_list: Path) -> dict[str, str]:
+    with open(code_list, encoding="utf-8") as list_file:
+        rows = csv.DictReader(line for line in list_file if not line.startswith("#"))
+        return {row["code"]: row["description"] for row in rows}
+
+
 PROCEDURE_CODES = _load_procedure_codes()
+CARC_DESCRIPTIONS = _load_x12_code_descriptions(X12_CARC_LIST)
+RARC_DESCRIPTIONS = _load_x12_code_descriptions(X12_RARC_LIST)
