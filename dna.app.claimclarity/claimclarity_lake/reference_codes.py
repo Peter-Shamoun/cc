@@ -47,6 +47,24 @@ CATEGORY_OF_CARC = {'97': 'bundling',
  '29': 'timely_filing',
  '151': 'units_mue'}
 
+NEXT_STEP_OF_DENIAL_CATEGORY: dict[str, tuple[str, str]] = {
+    "information": ("correct_and_resubmit", "add the missing or invalid claim information and resubmit"),
+    "modifier": ("correct_and_resubmit", "correct the missing or invalid modifier and resubmit"),
+    "clia": ("correct_and_resubmit", "add the lab's valid CLIA number for the test and resubmit"),
+    "pecos": ("correct_and_resubmit", "fix the ordering provider's PECOS enrollment or NPI and resubmit"),
+    "units_mue": ("correct_and_resubmit", "correct the units to the MUE limit or split per payer rules and resubmit"),
+    "medical_necessity": ("appeal", "appeal with the order, diagnosis codes and medical records supporting necessity"),
+    "prior_auth": ("appeal", "appeal with the prior authorization or a retro-authorization request"),
+    "bundling": ("appeal", "appeal with modifier support showing the test was separate and distinct"),
+    "experimental": ("appeal", "appeal with clinical evidence and coverage policy support for the test"),
+    "cob": ("rebill_elsewhere", "bill the primary payer first, then this payer with the primary's remittance"),
+    "wrong_payer": ("rebill_elsewhere", "bill the payer responsible for the claim"),
+    "eligibility": ("rebill_elsewhere", "verify coverage and bill the patient's active payer or the patient"),
+    "duplicate": ("usually_final", "check the original claim was paid; otherwise review only for payer error"),
+    "timely_filing": ("usually_final", "appeal only with proof of timely filing; otherwise write off"),
+    "non_covered": ("usually_final", "review only for payer error; otherwise bill the patient if an ABN is on file or write off"),
+}
+
 PLB_REASON_DESCRIPTIONS = {'WO': 'Overpayment recovery',
  '72': 'Authorized return (refund)',
  'FB': 'Forward balance',
