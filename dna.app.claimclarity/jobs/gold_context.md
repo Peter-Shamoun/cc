@@ -476,7 +476,8 @@ plan dates and the insured person have no column: call refuse.
   question says distinct.
 <!-- only: 835_837 -->
 - **Payer.** "Payer name" is `n1_pr_payer_name` in the 835 tables and `nm1_pr_payer_name` in the 837 tables.
-  Compare names exactly as given in the question.
+  A name in the question is rarely the stored spelling: turn it into the stored values with lookup first, and
+  filter on those exact values (all that fit).
 <!-- end -->
 - **Lists** (the `VARCHAR[]` columns): test membership with `list_contains(column, 'value')`. A list is NULL
   when the row has none, so "has at least one" is `column IS NOT NULL`.
