@@ -286,7 +286,8 @@ class ToolLayer:
             close = difflib.get_close_matches(column, known, n=3, cutoff=0.5)
             hint = f" Did you mean: {', '.join(close)}?" if close else ""
             raise ToolError(f"Unknown column '{column}'.{hint}")
-        view = next(view for view in (f"gold.{table}" for table in GOLD_TABLES) if view in view_types)
+        view = next((view for view in (f"gold.{table}" for table in GOLD_TABLES) if view in view_types),
+                    next(iter(view_types)))
         if view_types[view].endswith("[]"):
             raise ToolError(f"'{column}' is a list column; look up its scalar counterpart instead.")
         rows = connection.execute(f"""

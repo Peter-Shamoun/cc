@@ -69,6 +69,7 @@ the table whose row is the thing being counted or summed:
 | adjustments, CARC / reason codes, adjustment amounts | `gold.adjustment_835` | one CAS group+reason+amount |
 | submitted claims, billed charges per claim, diagnoses, providers on the claim | `gold.claim_837` | one CLM |
 | submitted service lines, billed procedure codes and units | `gold.line_837` | one SV1 |
+| what a CARC, RARC or procedure code means (code descriptions) | `gold.carc_code`, `gold.rarc_code`, `gold.procedure_code` | one code |
 <!-- end -->
 <!-- only: 277 -->
 | 277 statuses, acknowledgments, accepted or rejected claims, status category / status codes | `gold.status_277` | one STC status |
@@ -101,6 +102,13 @@ Paid, remitted, remittance, denied, adjusted, allowed, check, CLP or SVC or CAS 
 **Amounts exist only in their own table.** Sum `clp04_total_paid` in `gold.claim_835`, `svc03_paid` in `gold.line_835`,
 `cas_amount` in `gold.adjustment_835`, `clm02_total_charge` in `gold.claim_837`, `sv102_charge` in `gold.line_837`,
 `bpr02_total_paid` in `gold.payment_835`. Never join a table to its child and then sum the parent's amount.
+
+**Reference tables.** `gold.carc_code` (cas_reason_code, description, is_denial_reason, denial_category),
+`gold.rarc_code` (remark_code, description), `gold.procedure_code` (procedure_code, description, category). Take
+every code meaning from these tables (join `gold.adjustment_835.cas_reason_code = gold.carc_code.cas_reason_code`;
+`list_contains(lq_remark_codes, r.remark_code)`; `svc01_2_procedure_code = gold.procedure_code.procedure_code`) and
+put the description in the result as a column; never describe a code from memory. A code missing from the table has
+no description: say so.
 
 ## gold.payment_835: one row per 835 payment
 | Column | Type | Meaning |
