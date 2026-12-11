@@ -1,5 +1,6 @@
 import itertools
 import threading
+import time
 
 import duckdb
 import pytest
@@ -8,7 +9,7 @@ from analyzer.b1_commands import B1Run
 from analyzer.opener import SessionHandle
 from analyzer.tenant_context import tenant_for_customer
 from analyzer.config import AnalyzerConfig
-from analyzer.tools import QueryTimeout, ToolError, ToolLayer
+from analyzer.tools import QueryTimeout, ToolError, ToolLayer, execute_with_time_limit
 
 _lake_versions = itertools.count()
 
@@ -218,3 +219,48 @@ def test_a_query_that_times_out_records_the_relations_it_read(monkeypatch):
     assert tools._timed_out_relations == {"gold.claim_835"}
     with pytest.raises(ToolError, match="ran out of time"):
         tools.run_sql("SELECT n1_pr_payer_name FROM gold.claim_835")
+
+
+class SlowConnection:
+    def __init__(self, seconds: float):
+        self.seconds = seconds
+        self.interrupted = False
+        self.finished = threading.Event()
+
+    def execute(self, sql):
+        time.sleep(self.seconds)
+        self.finished.set()
+        raise RuntimeError("INTERRUPT Error: Interrupted!")
+
+    def interrupt(self):
+        self.interrupted = True
+
+
+def test_a_timed_out_statement_returns_at_the_limit_and_is_interrupted():
+    slow = SlowConnection(1.0)
+    started = time.perf_counter()
+    with pytest.raises(QueryTimeout, match="0.1s time limit"):
+        execute_with_time_limit(slow, "x", 0.1)
+    assert time.perf_counter() - started < 0.4
+    assert slow.interrupted
+
+
+def test_a_timed_out_connection_stays_lent_until_its_statement_finishes_unwinding(monkeypatch):
+    tools = ToolLayer(InMemoryOpener(["EXAMPLE A"]),
+                      AnalyzerConfig(concurrent_queries_per_question=1, time_limit_seconds=0.1))
+    slow = SlowConnection(1.0)
+    monkeypatch.setattr(tools, "_idle_connections", [slow])
+    with pytest.raises(ToolError, match="time limit"):
+        tools.run_sql("SELECT count(*) FROM gold.claim_835")
+    assert tools.query_seconds_used < 0.4
+    assert tools._lent_connections == 1 and not slow.finished.is_set()
+    assert slow.finished.wait(5)
+    with tools._connections_changed:
+        assert tools._connections_changed.wait_for(lambda: tools._lent_connections == 0, timeout=5)
+    assert tools._idle_connections == [slow]
+
+
+def test_an_error_raised_by_the_statement_itself_is_raised_again():
+    connection = duckdb.connect()
+    with pytest.raises(duckdb.Error, match="no_such_table"):
+        execute_with_time_limit(connection, "SELECT * FROM no_such_table", 5)
