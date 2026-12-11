@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 from analyzer.tenant_context import TenantContext, tenant_for_customer
+
+QUERY_SERVICE_BUSY_RETRY_SECONDS = 0.5
+QUERY_SERVICE_BUSY_WAIT_SECONDS = 30
 
 
 @dataclass
@@ -55,9 +59,17 @@ class QueryServiceOpener:
     def open(self, escalate: bool) -> SessionHandle:
         from functools import partial
 
-        from analyzer.quack_session import QuackSessionConnection
-        served = self.query_service.open_session(self.customer, self.user, escalate,
-                                                 self.request_id or uuid.uuid4().hex[:8])
+        from analyzer.quack_session import QuackSessionConnection, QueryServiceRefused
+        request_id = self.request_id or uuid.uuid4().hex[:8]
+        deadline = time.monotonic() + QUERY_SERVICE_BUSY_WAIT_SECONDS
+        while True:
+            try:
+                served = self.query_service.open_session(self.customer, self.user, escalate, request_id)
+                break
+            except QueryServiceRefused as refused:
+                if "query service is busy" not in str(refused) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(QUERY_SERVICE_BUSY_RETRY_SECONDS)
         if served["customer"] != self.customer or served["user"] != self.user:
             self.query_service.close_session(served["session_id"], served["quack_token"])
             raise PermissionError("query service returned another principal's session")

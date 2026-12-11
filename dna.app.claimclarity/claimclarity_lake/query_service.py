@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import duckdb
@@ -34,6 +34,8 @@ QUACK_REFUSED_FUNCTIONS = ("duckdb_secrets", "which_secret", "current_setting", 
 SERVICE_READY_TIMEOUT_SECONDS = 60
 CANCELLER_CATALOG = "session_server_being_torn_down"
 SESSION_LIFETIME_SECONDS = 900
+MEMORY_BUDGET_MEGABYTES = 4096
+MAXIMUM_OPEN_SESSIONS = 2
 REAL_LAKE_S3_CUSTOMER_BY_CUSTOMER = {"labcorp": "LABCORP", "brli": "BRLI", "soniccpl": "SONICCPL"}
 MOCK_LAKE_CUSTOMER = "mock"
 
@@ -103,19 +105,37 @@ class ServedSession:
 class QueryService:
 
     def __init__(self, lakes_by_customer: dict, audit: HashChainLog,
-                 session_lifetime_seconds: float = SESSION_LIFETIME_SECONDS):
+                 session_lifetime_seconds: float = SESSION_LIFETIME_SECONDS,
+                 memory_budget_megabytes: int = MEMORY_BUDGET_MEGABYTES,
+                 maximum_open_sessions: int = MAXIMUM_OPEN_SESSIONS):
         self.lakes_by_customer = lakes_by_customer
         self.audit = audit
         self.session_lifetime_seconds = session_lifetime_seconds
-        self.sessions: dict[str, ServedSession] = {}
+        self.maximum_open_sessions = maximum_open_sessions
+        self.session_memory_limit = f"{memory_budget_megabytes // maximum_open_sessions}MB"
+        self.sessions: dict[str, ServedSession | None] = {}
         self._sessions_lock = threading.Lock()
 
     def open_session(self, customer: str, user: str, escalate: bool, request_id: str) -> dict:
+        session_id = uuid.uuid4().hex
+        with self._sessions_lock:
+            if len(self.sessions) >= self.maximum_open_sessions:
+                raise ControlRequestRefused(f"query service is busy: {len(self.sessions)} sessions open")
+            self.sessions[session_id] = None
+        try:
+            return self._open_reserved_session(session_id, customer, user, escalate, request_id)
+        except Exception:
+            with self._sessions_lock:
+                self.sessions.pop(session_id, None)
+            raise
+
+    def _open_reserved_session(self, session_id: str, customer: str, user: str, escalate: bool,
+                               request_id: str) -> dict:
         lake = self.lakes_by_customer.get(customer)
         try:
             if lake is None:
                 raise ControlRequestRefused(f"no lake for customer {customer[:40]!r}")
-            lake_views = lake.session_views(escalate)
+            lake_views = replace(lake.session_views(escalate), session_memory_limit=self.session_memory_limit)
             con = open_hardened_connection(lake_views, escalate, before_configuration_lock=install_quack_controls)
         except Exception as refused:
             self.audit.append({"kind": "session_open", "outcome": "refused", "customer": customer[:40], "user": user,
@@ -126,7 +146,6 @@ class QueryService:
                                 "disable_ssl := true)", {"quack_token": quack_token}).fetchone()[0]
         watermark = con.execute(QUERY_LOG_WATERMARK_STATEMENT).fetchone()[0]
         lifetime = self.session_lifetime_seconds
-        session_id = uuid.uuid4().hex
         timer = threading.Timer(lifetime, self.teardown, (session_id, "expired"))
         timer.daemon = True
         served = ServedSession(session_id, quack_uri, quack_token, customer, user, lake_views.version, escalate,
@@ -251,9 +270,14 @@ def main(argv: list[str] | None = None) -> None:
                         help="a session's Quack server stops after this")
     parser.add_argument("--mock-snapshot-dir", type=Path,
                         help="the mock customer's lake: a local snapshot directory (claimclarity_lake.local_snapshot_lake)")
+    parser.add_argument("--memory-budget-megabytes", type=int, default=int(os.environ.get(
+        "CLAIMCLARITY_QUERY_SERVICE_MEMORY_BUDGET_MEGABYTES", MEMORY_BUDGET_MEGABYTES)),
+                        help="shared by the open sessions: each gets budget // maximum open sessions")
+    parser.add_argument("--maximum-open-sessions", type=int, default=int(os.environ.get(
+        "CLAIMCLARITY_QUERY_SERVICE_MAXIMUM_OPEN_SESSIONS", MAXIMUM_OPEN_SESSIONS)))
     args = parser.parse_args(argv)
     service = QueryService(lakes_for(args.mock_snapshot_dir), HashChainLog(args.audit_path),
-                           args.session_lifetime_seconds)
+                           args.session_lifetime_seconds, args.memory_budget_megabytes, args.maximum_open_sessions)
     server = serve_control_socket(service, args.control_socket)
     stopped = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
@@ -285,7 +309,9 @@ class QueryServiceProcess:
 
 
 def start_query_service(directory: Path, mock_snapshot_dir: Path | None = None,
-                        session_lifetime_seconds: float = SESSION_LIFETIME_SECONDS) -> QueryServiceProcess:
+                        session_lifetime_seconds: float = SESSION_LIFETIME_SECONDS,
+                        memory_budget_megabytes: int | None = None,
+                        maximum_open_sessions: int | None = None) -> QueryServiceProcess:
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     os.chmod(directory, 0o700)
@@ -295,6 +321,10 @@ def start_query_service(directory: Path, mock_snapshot_dir: Path | None = None,
                "--control-socket", str(control_socket), "--session-lifetime-seconds", str(session_lifetime_seconds)]
     if mock_snapshot_dir is not None:
         command += ["--mock-snapshot-dir", str(mock_snapshot_dir)]
+    if memory_budget_megabytes is not None:
+        command += ["--memory-budget-megabytes", str(memory_budget_megabytes)]
+    if maximum_open_sessions is not None:
+        command += ["--maximum-open-sessions", str(maximum_open_sessions)]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                cwd=Path(__file__).resolve().parent.parent, text=True)
     ready: list[str] = []
