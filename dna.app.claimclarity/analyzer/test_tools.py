@@ -97,12 +97,33 @@ def test_the_answer_text_is_written_after_the_full_result_is_returned():
         run.run_command("say", {"text": "too early"})
     drafted = run.run_command("answer", {"sql": sql})
     assert run.final is None
-    assert drafted["result"]["row_count"] == 2 and drafted["result"]["rows"]
+    assert drafted["row_count"] == 2 and drafted["rows_not_shown_here"] == 0
+    assert drafted["rows_the_user_sees"] == [{"n1_pr_payer_name": "EXAMPLE A"}, {"n1_pr_payer_name": "EXAMPLE B"}]
+    assert drafted["column_facts"] == {} and drafted["sorted_by"] == "no column"
     run.run_command("say", {"text": "Two payers."})
     answer = run.final_answer("m")
     assert answer.text == "Two payers." and answer.sql == sql and len(answer.rows) == 2
     with pytest.raises(ToolError):
         run.run_command("say", {"text": "again"})
+
+
+def test_answer_gives_the_rows_the_user_sees_and_facts_over_every_row():
+    run = B1Run(InMemoryOpener([f"PAYER {number:02d}" for number in range(60)]))
+    drafted = run.run_command("answer", {"sql": "SELECT n1_pr_payer_name, CAST(right(n1_pr_payer_name, 2) AS INTEGER) AS claims "
+                                                "FROM gold.claim_835 ORDER BY claims DESC", "table": "result"})
+    assert len(drafted["rows_the_user_sees"]) == 50 and drafted["rows_not_shown_here"] == 10
+    assert drafted["column_facts"]["claims"]["highest"] == {"value": 59, "row": {"n1_pr_payer_name": "PAYER 59"}}
+    assert drafted["sorted_by"] == "claims descending"
+
+
+def test_say_is_rejected_twice_for_unsupported_statements_then_accepted():
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    run.run_command("answer", {"sql": "SELECT count(*) AS payers FROM gold.claim_835"})
+    for _ in range(2):
+        with pytest.raises(ToolError, match="\\$2,000.00 does not match"):
+            run.run_command("say", {"text": "Payers billed $2,000.00."})
+    run.run_command("say", {"text": "Payers billed $2,000.00."})
+    assert run.final_answer("m").text == "Payers billed $2,000.00."
 
 
 def test_answer_no_longer_takes_the_text():
