@@ -33,8 +33,9 @@ def test_tool_result_note_quotes_the_previous_question_on_one_line():
     assert 'its question was "top denials by payer"' in follow_up_ask_rejected("top  denials\nby payer")
 
 
-def test_the_question_message_carries_no_data_dates():
+def test_the_question_message_carries_the_data_coverage_line():
     from datetime import date
 
     from analyzer.briefing import question_message
-    assert question_message("q", date(2026, 12, 11)) == "Today is 2026-12-11.\n\nUser question: q\n"
+    assert (question_message("q", date(2026, 12, 11), "This customer's data covers 2025-01-01 to 2026-11-30.")
+            == "Today is 2026-12-11. This customer's data covers 2025-01-01 to 2026-11-30.\n\nUser question: q\n")

@@ -20,7 +20,7 @@ from analyzer.briefing import history_messages, question_message, static_system_
 from analyzer.command_line import parse_command_line
 from analyzer.config import AnalyzerConfig
 from analyzer.prompt_files import load_prompt
-from analyzer.gold_schema import gold_schema_block
+from analyzer.gold_schema import data_coverage_line, gold_schema_block
 from analyzer.tools import ToolError
 
 log = logging.getLogger(__name__)
@@ -155,7 +155,7 @@ def answer_question(question: str, *, opener, model, model_label: str, observer:
     if command_hold is not None:
         command_hold.attach_agent(agent.cancel)
     started = time.perf_counter()
-    first_message = question_message(question, today, answer_style, previous_answer)
+    first_message = question_message(question, today, data_coverage_line(run.tools), answer_style, previous_answer)
     try:
         result = agent([{"text": first_message}], cancel_signal=cancelled,
                        limits={"turns": MAXIMUM_AGENT_TURNS})

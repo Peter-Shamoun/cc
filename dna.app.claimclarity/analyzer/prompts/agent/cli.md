@@ -1,7 +1,7 @@
 Commands:
 sql "SELECT ..." --why "<what this query checks>"
 lookup n1_pr_payer_name "north"   # turn a name in the question into the exact stored value before filtering on it
-coverage   # the dates this customer's data covers, read live
+coverage   # the same dates again
 escalate "<why gold.* cannot answer>"
 list   # after escalate: the lossless.* relations
 describe lossless.<relation>   # after escalate: its columns

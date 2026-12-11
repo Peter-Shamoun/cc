@@ -241,3 +241,8 @@ def test_every_model_entry_point_receives_system_identity_after_the_shared_cache
         assert prompt[-1] == tenant.system_block()
         assert "Verified customer ID" not in prompt[0]["text"]
     assert captured[0][-2] == strands_agent.CACHE_POINT
+
+
+def test_unknown_analyzer_effort_is_rejected():
+    with pytest.raises(strands_analyzer.AnalyzerConfigurationError, match="CLAIMCLARITY_ANALYZER_EFFORT"):
+        AnalyzerSettings(model_kind="scripted", analyzer_effort="max").check(signed_in_customer_data=False)

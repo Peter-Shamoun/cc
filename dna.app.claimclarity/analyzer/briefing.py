@@ -32,9 +32,9 @@ def answer_style_block(answer_style: str | None, previous_answer: str = "") -> s
     return f"\n{instruction}\n{earlier}"
 
 
-def question_message(question: str, today: date, answer_style: str | None = None,
+def question_message(question: str, today: date, data_coverage: str, answer_style: str | None = None,
                      previous_answer: str = "") -> str:
-    return (f"Today is {today.isoformat()}.\n\nUser question: {question}\n"
+    return (f"Today is {today.isoformat()}. {data_coverage}\n\nUser question: {question}\n"
             + answer_style_block(answer_style, previous_answer))
 
 
