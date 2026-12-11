@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import threading
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from analyzer.sql_guard import GuardError
 
@@ -20,7 +20,7 @@ QUERY_TIME_LIMIT_CATEGORY = "query_time_limit"
 CHARGED_COMMANDS = ("sql", "lookup", "escalate", "list", "describe", "coverage")
 CHART_TYPES = ("line", "bar", "area", "point")
 CHART_KEYS = ("type", "x", "y", "series", "title")
-CHART_MAX_POINTS, CHART_MAX_SERIES, CHART_TITLE_MAX = 2000, 10, 120
+CHART_MAX_POINTS, CHART_MAX_SERIES, CHART_TITLE_MAX, CHART_MAX_PER_ANSWER = 2000, 10, 120, 2
 TABLE_RESULT = "result"
 TABLE_TITLE_MAX = 120
 SINGLE_VALUE_TABLE_DROPPED = "not shown: one row and one column only repeats the text"
@@ -57,7 +57,7 @@ class FinalRecord:
     sql: str | None = None
     questions: list | None = None
     result_warnings: list | None = None
-    chart: dict | None = None
+    charts: list[dict] = field(default_factory=list)
     table_sql: str | None = None
     table_title: str | None = None
     refusal_category: str | None = None
@@ -118,7 +118,7 @@ class B1Run:
         result = self.tools.request_escalation(reason)
         return {**result, "relations": lossless_relations(result["relations"])}
 
-    def command_answer(self, sql: str, chart: dict | None = None, table: str | None = None,
+    def command_answer(self, sql: str, chart: dict | list | None = None, table: str | None = None,
                        table_sql: str | None = None, table_title: str | None = None) -> dict:
         self._require_no_final()
         if not (sql or "").strip():
@@ -153,10 +153,9 @@ class B1Run:
                 raise ToolError(f"table SQL failed: {exc}") from None
         if shown is not None and is_single_value(shown["columns"], shown["row_count"]):
             shown_sql, shown, chart = None, None, None
-        if chart is not None:
-            chart = checked_chart_choice(chart, shown["columns"], shown["all_rows"])
+        charts = checked_chart_choices(chart, shown["columns"], shown["all_rows"]) if chart is not None else []
         warnings = list(digest.get("warnings") or [])
-        self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, chart=chart,
+        self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, charts=charts,
                                           table_sql=shown_sql, table_title=title or None, digest=digest,
                                           shown_digest=shown)
         table_note = ({"rows": shown["row_count"], "columns": shown["columns"],
@@ -167,7 +166,7 @@ class B1Run:
                 "note": ANSWER_NOTE + (" " + FINAL_ROW_LIMIT_NOTE if digest.get("hit_row_limit") else ""),
                 **({"hit_row_limit": True, "total_row_count": digest.get("total_row_count")}
                    if digest.get("hit_row_limit") else {}),
-                **({"chart": chart["type"]} if chart else {}),
+                **({"charts": [choice["type"] for choice in charts]} if charts else {}),
                 **({"table_shows": table_shows(shown)} if shown is not None else {})}
 
     def command_say(self, text: str) -> dict:
@@ -237,7 +236,17 @@ class B1Run:
         return AnalyzerAnswer(kind="answer", text=final.text, sql=final.sql, rows=digest["all_rows"],
                               columns=digest["columns"], warnings=list(final.result_warnings),
                               lane="lossless" if "lossless." in lanes else "gold", model=model_label,
-                              audit=list(self.tools.audit), chart=final.chart if table else None, table=table)
+                              audit=list(self.tools.audit), charts=final.charts if table else [], table=table)
+
+
+def checked_chart_choices(chart, columns: list[str], rows: list) -> list[dict]:
+    choices = chart if isinstance(chart, list) else [chart]
+    if not 1 <= len(choices) <= CHART_MAX_PER_ANSWER:
+        raise ToolError(f"--chart takes one chart object or a list of at most {CHART_MAX_PER_ANSWER} charts")
+    checked = [checked_chart_choice(choice, columns, rows) for choice in choices]
+    if len({choice["y"] for choice in checked}) != len(checked):
+        raise ToolError("--chart charts must have different y columns: one chart per measure")
+    return checked
 
 
 def checked_chart_choice(chart, columns: list[str], rows: list) -> dict:

@@ -44,7 +44,7 @@ def test_plot_the_earlier_table_draws_its_rows_without_a_query():
                                                      text="Denial rate rose to 8.6% in September.")),
                                        tap, threading.Event())
     assert answer.kind == "answer" and answer.sql == TABLE["sql"]
-    assert answer.chart == {"type": "line", "x": "service_month", "y": "denial_rate"}
+    assert answer.charts == [{"type": "line", "x": "service_month", "y": "denial_rate"}]
     assert answer.table["rows"] == TABLE["rows"]
     assert tap.routes == [("Earlier result", "Denial rate by month", "prior_result")]
 

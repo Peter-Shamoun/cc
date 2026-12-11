@@ -6,7 +6,7 @@ escalate "<why gold.* cannot answer>"
 list   # after escalate: the lossless.* relations
 describe lossless.<relation>   # after escalate: its columns
 
-answer --sql "SELECT ..." [--table result | --table-sql "SELECT ..."] [--table-title "..."] [--chart '{"type": "line", "x": "<column>", "y": "<numeric column>", "series": "<column>", "title": "..."}']   # runs the SQL in full and returns its true result; nothing is recorded yet
+answer --sql "SELECT ..." [--table result | --table-sql "SELECT ..."] [--table-title "..."] [--chart '{"type": "line", "x": "<column>", "y": "<numeric column>", "series": "<column>", "title": "..."}' or a list of two]   # runs the SQL in full and returns its true result; nothing is recorded yet
 
 Finish with exactly one of:
 say "<one-paragraph answer>"   # after answer: records your text and finishes
