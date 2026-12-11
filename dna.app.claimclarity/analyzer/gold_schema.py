@@ -37,4 +37,7 @@ def _coverage(tools: ToolLayer) -> str:
                 f"SELECT CAST(min({column}) AS DATE), CAST(max({column}) AS DATE) FROM {relation}")[0]
             if earliest is not None:
                 spans.append(f"{earliest} to {latest} (by {label})")
-    return f"This customer's data covers {'; '.join(spans)}." if spans else "This customer's data has no dated rows."
+    line = f"This customer's data covers {'; '.join(spans)}." if spans else "This customer's data has no dated rows."
+    row_counts = [f"{table} {tools._guarded_profile(f'SELECT count(*) FROM gold.{table}')[0][0]:,}"
+                  for tables in GOLD_FAMILIES.values() for table in tables if f"gold.{table}" in readable]
+    return f"{line} Rows: {'; '.join(row_counts)}." if row_counts else line

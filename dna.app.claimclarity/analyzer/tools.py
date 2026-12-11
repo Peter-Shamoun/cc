@@ -10,7 +10,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Callable
 
-from analyzer.sql_guard import check_plan_cost, explain_statement, guard, guard_count
+from analyzer.result_cache import cached_result, result_key, store_result
+from analyzer.sql_guard import (check_plan_cost, explain_statement, guard, guard_count, has_date_predicate,
+                                 relations_read)
 
 from analyzer import name_literals as name_literal_checks
 from analyzer.config import AnalyzerConfig
@@ -169,7 +171,7 @@ class ToolLayer:
         self._tool_calls_used = 0
         self.query_seconds_used = 0.0
         self.last_query_stopped_on_time_limit = False
-        self._complete_results: dict[tuple[str, bool], tuple[list, list]] = {}
+        self._timed_out_relations: set[str] = set()
         self._counters_lock = threading.Lock()
         self._charged_on_this_thread = _ThreadCharge()
         self._connections_changed = threading.Condition()
@@ -324,8 +326,7 @@ class ToolLayer:
         row_limit = self.config.final_row_limit if is_final_answer_rerun else self.config.row_limit
         total_row_count = None
         started = time.perf_counter()
-        memo_key = (sql, self.escalated)
-        reused = None
+        reused = cached_result(self._result_key(row_limit, sql))
         try:
             safe = guard(sql, row_limit, self.escalated, for_final_answer=is_final_answer_rerun)
             unknown_names = [message for column, literal, case_insensitive in name_literal_checks.name_literals(sql)
@@ -334,10 +335,14 @@ class ToolLayer:
                                  column, literal, values, case_insensitive=case_insensitive))]
             if unknown_names:
                 raise ToolError(" ".join(unknown_names))
-            reused = self._complete_results.get(memo_key) if is_final_answer_rerun else None
             if reused is not None:
-                columns, fetched = reused
+                columns, fetched, total_row_count = reused
             else:
+                timed_out_relations = sorted(relations_read(sql) & self._timed_out_relations)
+                if timed_out_relations and not has_date_predicate(sql):
+                    raise ToolError(f"an earlier query over {timed_out_relations[0]} ran out of time, and this one also "
+                                    "reads all of it. Add a date range (run coverage for the dates) covering at most "
+                                    "12 months, or read a smaller table.")
                 with self._borrowed_connection() as connection:
                     started = time.perf_counter()
                     check_plan_cost(execute_with_time_limit(connection, explain_statement(safe),
@@ -348,9 +353,12 @@ class ToolLayer:
                     if is_final_answer_rerun and len(fetched) == row_limit:
                         total_row_count = execute_with_time_limit(connection, guard_count(sql, self.escalated),
                                                                   time_limit_seconds).fetchall()[0][0]
+                store_result(self._result_key(row_limit, sql), columns, fetched, total_row_count)
                 if not is_final_answer_rerun and len(fetched) < row_limit:
-                    self._complete_results[memo_key] = (columns, fetched)
+                    store_result(self._result_key(self.config.final_row_limit, sql), columns, fetched, None)
         except Exception as exc:  # noqa: BLE001 - the model sees the message
+            if isinstance(exc, QueryTimeout):
+                self._timed_out_relations |= relations_read(sql)
             elapsed = self._charge_query_seconds(started)
             self.last_query_stopped_on_time_limit = isinstance(exc, QueryTimeout)
             message = (str(exc) if isinstance(exc, ToolError)
@@ -358,12 +366,13 @@ class ToolLayer:
             self._audit(audit_event, ok=False, sql=sql[:500], error=message, relation=relation,
                         escalated=self.escalated, seconds=elapsed)
             raise ToolError(message) from None
-        elapsed = self._charge_query_seconds(started)
+        elapsed = 0.0 if reused is not None else self._charge_query_seconds(started)
         self.last_query_stopped_on_time_limit = False
         full_rows = [jsonable(row) for row in fetched]
         shown = full_rows[:self.config.rows_shown_to_model]
         self._audit(audit_event, ok=True, sql=sql[:500], row_count=len(fetched), relation=relation,
-                    escalated=self.escalated, seconds=elapsed, **({"reused_earlier_result": True} if reused else {}))
+                    escalated=self.escalated, seconds=elapsed,
+                    **({"reused_earlier_result": True} if reused is not None else {}))
         digest = {"columns": columns, "rows": shown, "row_count": len(fetched),
                   "truncated": len(fetched) > self.config.rows_shown_to_model,
                   "row_limit": row_limit, "time_seconds": elapsed}
@@ -374,6 +383,9 @@ class ToolLayer:
         if include_all_rows:
             digest["all_rows"] = full_rows
         return digest
+
+    def _result_key(self, row_limit: int, sql: str) -> tuple:
+        return result_key(self.session.customer, self.session.version, self.escalated, row_limit, sql)
 
     def _charge_query_seconds(self, started: float) -> float:
         elapsed = round(time.perf_counter() - started, 4)
