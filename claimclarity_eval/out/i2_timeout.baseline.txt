@@ -1,0 +1,13 @@
+# product /home/user/cc/.claude/worktrees/baseline/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 0.4 s | per-question 30 s | memory 2GB (LakeViews default)
+
+======== [1] sql "SELECT clp01_patient_control_number, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
+-------- tool result to the model (41 chars, 1.620 s, query seconds used 1.6):
+ERROR: query exceeded the 0.4s time limit
+
+======== [2] sql "SELECT clp01_patient_control_number, cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1, 2 ORDER BY 3 DESC"
+-------- tool result to the model (41 chars, 1.327 s, query seconds used 2.9):
+ERROR: query exceeded the 0.4s time limit
+
+======== [3] sql "SELECT cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 WHERE bpr16_effective_date >= DATE '2026-11-01' GROUP BY 1"
+-------- tool result to the model (41 chars, 0.976 s, query seconds used 3.9):
+ERROR: query exceeded the 0.4s time limit

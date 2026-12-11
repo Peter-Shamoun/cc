@@ -1,0 +1,5 @@
+# product /home/user/cc/.claude/worktrees/baseline/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] sql "SELECT * FROM gold.carc_code WHERE cas_reason_code IN ('45', '16', '29')"
+-------- tool result to the model (63 chars, 0.054 s, query seconds used 0.0):
+ERROR: Catalog Error: Table with name carc_code does not exist!

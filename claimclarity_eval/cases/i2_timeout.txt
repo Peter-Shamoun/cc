@@ -1,0 +1,3 @@
+sql "SELECT clp01_patient_control_number, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
+sql "SELECT clp01_patient_control_number, cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 GROUP BY 1, 2 ORDER BY 3 DESC"
+sql "SELECT cas_group_code, sum(cas_amount) AS adjusted FROM gold.adjustment_835 WHERE bpr16_effective_date >= DATE '2026-11-01' GROUP BY 1"

@@ -192,6 +192,14 @@ def stored_messages(question: str, parts: list[dict], finish_reason: str) -> lis
              "parts": parts}]
 
 
+def first_message(question, today):
+    from analyzer.briefing import question_message
+    try:
+        return question_message(question, today)
+    except TypeError:
+        return question_message(question, today, '<coverage line>')
+
+
 def print_follow_up_inputs(question: str, parts: list[dict], finish_reason: str, follow_up: str, today: date,
                            tenant) -> dict:
     from analyzer.briefing import history_messages, question_message
@@ -203,7 +211,7 @@ def print_follow_up_inputs(question: str, parts: list[dict], finish_reason: str,
     prior_message = prior_gate_message(follow_up, tables) if tables else None
     skipped = gate_is_skipped(follow_up, history, None)
     clarify_message = clarify_gate_message(follow_up, history, today, not skipped)
-    b1_messages = history_messages(history) + [{"role": "user", "content": [{"text": question_message(follow_up, today)}]}]
+    b1_messages = history_messages(history) + [{"role": "user", "content": [{"text": first_message(follow_up, today)}]}]
     print(f"\n######## FOLLOW-UP {follow_up!r}")
     print(f"conversation_history: {len(history)} turn(s); table rows kept per turn: "
           f"{[len((turn.get('table') or {}).get('rows') or []) for turn in history]}, row_count: "
@@ -283,7 +291,7 @@ def main(argv=None) -> None:
         parts, finish_reason = outcome_parts(answer, Principal(run.tools.session.customer, "analyst"),
                                              DownloadRegistry(), question=options.question)
         record["final"] = {"kind": run.final.kind, "text": run.final.text, "sql": run.final.sql,
-                           "table_sql": run.final.table_sql, "chart": run.final.chart}
+                           "table_sql": run.final.table_sql, "chart": getattr(run.final, "charts", None) or getattr(run.final, "chart", None)}
         record["user_view"] = user_view(parts, finish_reason)
         print_user_view(record["user_view"])
         if options.follow_up:

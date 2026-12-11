@@ -1,0 +1,92 @@
+# product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] answer --sql "SELECT date_trunc('month', bpr16_effective_date)::DATE AS payment_month, sum(clp03_total_charge) AS billed, sum(clp04_total_paid) AS paid FROM gold.claim_835 GROUP BY 1 ORDER BY 1" --table result
+-------- tool result to the model (5241 chars, 0.115 s, query seconds used 0.1):
+{"rows_the_user_sees": [{"payment_month": "2021-01-01", "billed": 7480602.81, "paid": 2150362.16}, {"payment_month": "2021-02-01", "billed": 8374291.65, "paid": 2370011.66}, {"payment_month": "2021-03-01", "billed": 10169843.09, "paid": 2832140.7}, {"payment_month": "2021-04-01", "billed": 10466581.32, "paid": 2922578.19}, {"payment_month": "2021-05-01", "billed": 11260604.99, "paid": 3133623.33}, {"payment_month": "2021-06-01", "billed": 11666273.86, "paid": 3301315.41}, {"payment_month": "2021-07-01", "billed": 12190656.3, "paid": 3437009.0}, {"payment_month": "2021-08-01", "billed": 12214963.0, "paid": 3413133.25}, {"payment_month": "2021-09-01", "billed": 12093119.02, "paid": 3397979.33}, {"payment_month": "2021-10-01", "billed": 13111420.33, "paid": 3673588.06}, {"payment_month": "2021-11-01", "billed": 12757849.2, "paid": 3521365.29}, {"payment_month": "2021-12-01", "billed": 13276484.87, "paid": 3719666.05}, {"payment_month": "2022-01-01", "billed": 13838542.76, "paid": 3853645.3}, {"payment_month": "2022-02-01", "billed": 12773361.41, "paid": 3544224.8}, {"payment_month": "2022-03-01", "billed": 13824474.07, "paid": 3867531.98}, {"payment_month": "2022-04-01", "billed": 13656601.66, "paid": 3782277.77}, {"payment_month": "2022-05-01", "billed": 14198382.71, "paid": 4005423.54}, {"payment_month": "2022-06-01", "billed": 13932114.93, "paid": 3819803.56}, {"payment_month": "2022-07-01", "billed": 14599803.16, "paid": 4080328.45}, {"payment_month": "2022-08-01", "billed": 14802227.09, "paid": 4096439.64}, {"payment_month": "2022-09-01", "billed": 14126894.28, "paid": 4012877.57}, {"payment_month": "2022-10-01", "billed": 15008168.41, "paid": 4101360.45}, {"payment_month": "2022-11-01", "billed": 14484196.92, "paid": 4070743.04}, {"payment_month": "2022-12-01", "billed": 15179885.79, "paid": 4215143.99}, {"payment_month": "2023-01-01", "billed": 15162812.17, "paid": 4158975.19}, {"payment_month": "2023-02-01", "billed": 13864824.25, "paid": 3788652.65}, {"payment_month": "2023-03-01", "billed": 15585350.22, "paid": 4306930.34}, {"payment_month": "2023-04-01", "billed": 14954155.99, "paid": 4122296.82}, {"payment_month": "2023-05-01", "billed": 15773379.63, "paid": 4353389.74}, {"payment_month": "2023-06-01", "billed": 15442839.29, "paid": 4278121.96}, {"payment_month": "2023-07-01", "billed": 15948940.03, "paid": 4325431.15}, {"payment_month": "2023-08-01", "billed": 16030516.2, "paid": 4444975.85}, {"payment_month": "2023-09-01", "billed": 15422509.71, "paid": 4215861.39}, {"payment_month": "2023-10-01", "billed": 16148855.89, "paid": 4443971.85}, {"payment_month": "2023-11-01", "billed": 15559134.66, "paid": 4312643.85}, {"payment_month": "2023-12-01", "billed": 16050191.46, "paid": 4472036.33}, {"payment_month": "2024-01-01", "billed": 16475942.68, "paid": 4509651.12}, {"payment_month": "2024-02-01", "billed": 15050933.53, "paid": 4107584.8}, {"payment_month": "2024-03-01", "billed": 16342810.65, "paid": 4497493.63}, {"payment_month": "2024-04-01", "billed": 16109755.54, "paid": 4426692.97}, {"payment_month": "2024-05-01", "billed": 16529396.98, "paid": 4483821.73}, {"payment_month": "2024-06-01", "billed": 16319905.19, "paid": 4464850.25}, {"payment_month": "2024-07-01", "billed": 16799168.41, "paid": 4597466.73}, {"payment_month": "2024-08-01", "billed": 16743067.43, "paid": 4636828.37}, {"payment_month": "2024-09-01", "billed": 16557403.08, "paid": 4564129.24}, {"payment_month": "2024-10-01", "billed": 17065884.12, "paid": 4663333.12}, {"payment_month": "2024-11-01", "billed": 16639079.49, "paid": 4560537.82}, {"payment_month": "2024-12-01", "billed": 17227890.19, "paid": 4699596.28}, {"payment_month": "2025-01-01", "billed": 17049639.32, "paid": 4634333.53}, {"payment_month": "2025-02-01", "billed": 15549926.8, "paid": 4237152.56}], "row_count": 71, "rows_not_shown_here": 21, "column_facts": {"billed": {"sum": 1074459456.76, "highest": {"value": 18447049.96, "row": {"payment_month": "2026-07-01"}}, "lowest": {"value": -540070.29, "row": {"payment_month": "2026-06-01"}}}, "paid": {"sum": 296117780.96, "highest": {"value": 4965652.31, "row": {"payment_month": "2026-10-01"}}, "lowest": {"value": 782839.35, "row": {"payment_month": "2026-06-01"}}}}, "sorted_by": "payment_month ascending", "warnings": [], "table": {"rows": 71, "columns": ["payment_month", "billed", "paid"]}, "note": "This is the complete result of your SQL, run in full. rows_the_user_sees are exactly the rows the user's table shows (the final SQL's rows when no table is shown); row_count is the true size and rows_not_shown_here counts the rows not given here. column_facts and sorted_by cover every row: take every rank word (highest, largest, leads, ...) from column_facts or sorted_by, never from reading down the rows. Nothing is recorded yet. Now send say \"<one-paragraph answer>\", written from this result: every number, date and name must come from it, and anything about rows you cannot see needs another sql command or must be left out.", "table_shows": {"rows": "1-50 of 71", "first_row": {"payment_month": "2021-01-01", "billed": 7480602.81, "paid": 2150362.16}, "last_row": {"payment_month": "2025-02-01", "billed": 15549926.8, "paid": 4237152.56}, "csv_attached": true}}
+
+======== [2] say "Billed and paid by payment month are in the table."
+-------- tool result to the model (18 chars, 0.001 s, query seconds used 0.1):
+{"recorded": true}
+
+######## WHAT THE USER SEES (outcome_parts, finish_reason=stop)
+[text] Billed and paid by payment month are in the table.
+[code: SQL] SELECT date_trunc('month', bpr16_effective_date)::DATE AS payment_month, sum(clp03_total_charge) AS billed, sum(clp04_total_paid) AS paid FROM gold.claim_835 GROUP BY 1 ORDER BY 1
+[table] title='Result' rowCount=71 rows_in_table_part=50
+  columns: payment_month -> 'Payment month' (date), billed -> 'Billed' (currency, $,.2f), paid -> 'Paid' (currency, $,.2f)
+    1: ["2021-01-01", 7480602.81, 2150362.16]
+    2: ["2021-02-01", 8374291.65, 2370011.66]
+    3: ["2021-03-01", 10169843.09, 2832140.7]
+    4: ["2021-04-01", 10466581.32, 2922578.19]
+    5: ["2021-05-01", 11260604.99, 3133623.33]
+    6: ["2021-06-01", 11666273.86, 3301315.41]
+    7: ["2021-07-01", 12190656.3, 3437009.0]
+    8: ["2021-08-01", 12214963.0, 3413133.25]
+    9: ["2021-09-01", 12093119.02, 3397979.33]
+   10: ["2021-10-01", 13111420.33, 3673588.06]
+   11: ["2021-11-01", 12757849.2, 3521365.29]
+   12: ["2021-12-01", 13276484.87, 3719666.05]
+   13: ["2022-01-01", 13838542.76, 3853645.3]
+   14: ["2022-02-01", 12773361.41, 3544224.8]
+   15: ["2022-03-01", 13824474.07, 3867531.98]
+   16: ["2022-04-01", 13656601.66, 3782277.77]
+   17: ["2022-05-01", 14198382.71, 4005423.54]
+   18: ["2022-06-01", 13932114.93, 3819803.56]
+   19: ["2022-07-01", 14599803.16, 4080328.45]
+   20: ["2022-08-01", 14802227.09, 4096439.64]
+   21: ["2022-09-01", 14126894.28, 4012877.57]
+   22: ["2022-10-01", 15008168.41, 4101360.45]
+   23: ["2022-11-01", 14484196.92, 4070743.04]
+   24: ["2022-12-01", 15179885.79, 4215143.99]
+   25: ["2023-01-01", 15162812.17, 4158975.19]
+   26: ["2023-02-01", 13864824.25, 3788652.65]
+   27: ["2023-03-01", 15585350.22, 4306930.34]
+   28: ["2023-04-01", 14954155.99, 4122296.82]
+   29: ["2023-05-01", 15773379.63, 4353389.74]
+   30: ["2023-06-01", 15442839.29, 4278121.96]
+   31: ["2023-07-01", 15948940.03, 4325431.15]
+   32: ["2023-08-01", 16030516.2, 4444975.85]
+   33: ["2023-09-01", 15422509.71, 4215861.39]
+   34: ["2023-10-01", 16148855.89, 4443971.85]
+   35: ["2023-11-01", 15559134.66, 4312643.85]
+   36: ["2023-12-01", 16050191.46, 4472036.33]
+   37: ["2024-01-01", 16475942.68, 4509651.12]
+   38: ["2024-02-01", 15050933.53, 4107584.8]
+   39: ["2024-03-01", 16342810.65, 4497493.63]
+   40: ["2024-04-01", 16109755.54, 4426692.97]
+   41: ["2024-05-01", 16529396.98, 4483821.73]
+   42: ["2024-06-01", 16319905.19, 4464850.25]
+   43: ["2024-07-01", 16799168.41, 4597466.73]
+   44: ["2024-08-01", 16743067.43, 4636828.37]
+   45: ["2024-09-01", 16557403.08, 4564129.24]
+   46: ["2024-10-01", 17065884.12, 4663333.12]
+   47: ["2024-11-01", 16639079.49, 4560537.82]
+   48: ["2024-12-01", 17227890.19, 4699596.28]
+   49: ["2025-01-01", 17049639.32, 4634333.53]
+   50: ["2025-02-01", 15549926.8, 4237152.56]
+[file] CSV part present: claimclarity_result_2026-12-11.csv (71 rows)
+
+######## FOLLOW-UP 'Is paid below billed every month?'
+conversation_history: 1 turn(s); table rows kept per turn: [50], row_count: [71]
+
+--- prior-result gate user message (analyzer.prior_result_gate.gate_user_message):
+(gate does not apply: no earlier table)
+
+--- clarify gate user message (measurement clarification skipped: no):
+Today is 2026-12-11.
+
+Earlier questions in this conversation, oldest first:
+- "Billed vs paid by month"
+
+Ask measurement clarification on this turn: true. Always check customer scope, including when measurement clarification is disabled.
+
+New question: Is paid below billed every month?
+
+--- B1 messages (history_messages + first message):
+[user] Earlier question: Billed vs paid by month
+[assistant] Billed and paid by payment month are in the table.
+Final SQL:
+SELECT date_trunc('month', bpr16_effective_date)::DATE AS payment_month, sum(clp03_total_charge) AS billed, sum(clp04_total_paid) AS paid FROM gold.claim_835 GROUP BY 1 ORDER BY 1
+[user] Today is 2026-12-11. <coverage line>
+
+User question: Is paid below billed every month?
+

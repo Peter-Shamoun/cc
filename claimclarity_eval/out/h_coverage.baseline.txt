@@ -1,0 +1,9 @@
+# product /home/user/cc/.claude/worktrees/baseline/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] coverage
+-------- tool result to the model (134 chars, 0.066 s, query seconds used 0.0):
+{"coverage": "This customer's data covers 2021-01-01 to 2026-11-30 (by payment date); 2021-07-01 to 2026-11-30 (by submission date)."}
+-------- LiveTap events:
+  {"type": "status", "label": "Exploring the schema"}
+  {"type": "step.explore", "stepId": "s_1m9k3thepbfvgs0wmf046", "probe": "coverage", "summary": "Done", "target": "the data's date range", "elapsedMs": 65}
+  {"type": "status", "label": "Deciding the next step"}

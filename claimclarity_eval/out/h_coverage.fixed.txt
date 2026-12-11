@@ -1,0 +1,9 @@
+# product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] coverage
+-------- tool result to the model (273 chars, 0.093 s, query seconds used 0.0):
+{"coverage": "This customer's data covers 2021-01-01 to 2026-11-30 (by payment date); 2021-07-01 to 2026-11-30 (by submission date). Rows: payment_835 1,360,299; claim_835 4,092,834; line_835 10,561,798; adjustment_835 13,779,504; claim_837 3,737,297; line_837 9,640,500."}
+-------- LiveTap events:
+  {"type": "status", "label": "Checking the dates the data covers"}
+  {"type": "step.explore", "stepId": "s_1m9k3tk8wp5yfm2g2h196", "probe": "profile", "summary": "This customer's data covers 2021-01-01 to 2026-11-30 (by payment date); 2021-07-01 to 2026-11-30 (by submission date). Rows: payment_835 1,360,299; claim_835 4,092,834; line_835 10,561,798; adjustment_835 13,779,504; claim_837 3,737,297; line_837 9,640,500.", "target": "the data's date range", "elapsedMs": 92}
+  {"type": "status", "label": "Deciding the next step"}

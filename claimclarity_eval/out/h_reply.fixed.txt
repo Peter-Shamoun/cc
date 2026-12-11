@@ -1,0 +1,11 @@
+# product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] reply "Hello, I am ClaimClarity."
+-------- tool result to the model (18 chars, 0.000 s, query seconds used 0.0):
+{"recorded": true}
+-------- LiveTap events:
+
+-------- LiveTap.finish events:
+
+######## WHAT THE USER SEES (outcome_parts, finish_reason=stop)
+[text] Hello, I am ClaimClarity.

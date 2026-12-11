@@ -1,0 +1,2 @@
+answer --sql "SELECT date_trunc('month', bpr16_effective_date)::DATE AS payment_month, sum(clp03_total_charge) AS billed, sum(clp04_total_paid) AS paid FROM gold.claim_835 GROUP BY 1 ORDER BY 1" --table result
+say "Billed and paid by payment month are in the table."

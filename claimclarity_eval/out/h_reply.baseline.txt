@@ -1,0 +1,14 @@
+# product /home/user/cc/.claude/worktrees/baseline/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] reply "Hello, I am ClaimClarity."
+-------- tool result to the model (18 chars, 0.000 s, query seconds used 0.0):
+{"recorded": true}
+-------- LiveTap events:
+  {"type": "status", "label": "Exploring the schema"}
+  {"type": "step.explore", "stepId": "s_1m9k3tf145kr1bdsknz54", "probe": "reply", "summary": "Done", "target": "the schema", "elapsedMs": 0}
+  {"type": "status", "label": "Deciding the next step"}
+
+-------- LiveTap.finish events:
+
+######## WHAT THE USER SEES (outcome_parts, finish_reason=stop)
+[text] Hello, I am ClaimClarity.

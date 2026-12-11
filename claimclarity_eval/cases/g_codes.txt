@@ -1,0 +1,1 @@
+sql "SELECT * FROM gold.carc_code WHERE cas_reason_code IN ('45', '16', '29')"

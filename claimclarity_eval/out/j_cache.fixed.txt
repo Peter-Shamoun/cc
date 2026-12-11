@@ -1,0 +1,9 @@
+# product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] sql "SELECT cas_reason_code, count(*) AS adjustments FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
+-------- tool result to the model (439 chars, 0.063 s, query seconds used 0.0):
+{"columns": ["cas_reason_code", "adjustments"], "rows": [["45", 8371697], ["2", 1689862], ["1", 1005633], ["23", 624536], ["3", 377833], ["16", 278026], ["50", 245704], ["97", 174753], ["96", 170773], ["197", 161736], ["18", 130309], ["109", 116776], ["204", 101688], ["29", 86994], ["22", 72500], ["59", 60663], ["253", 51700], ["151", 29234], ["B7", 29087]], "row_count": 19, "truncated": false, "row_limit": 1000, "time_seconds": 0.037}
+
+======== [2] sql "SELECT cas_reason_code, count(*) AS adjustments FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
+-------- tool result to the model (437 chars, 0.002 s, query seconds used 0.0):
+{"columns": ["cas_reason_code", "adjustments"], "rows": [["45", 8371697], ["2", 1689862], ["1", 1005633], ["23", 624536], ["3", 377833], ["16", 278026], ["50", 245704], ["97", 174753], ["96", 170773], ["197", 161736], ["18", 130309], ["109", 116776], ["204", 101688], ["29", 86994], ["22", 72500], ["59", 60663], ["253", 51700], ["151", 29234], ["B7", 29087]], "row_count": 19, "truncated": false, "row_limit": 1000, "time_seconds": 0.0}

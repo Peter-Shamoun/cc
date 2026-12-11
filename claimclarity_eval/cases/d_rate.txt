@@ -1,0 +1,1 @@
+answer --sql "SELECT svc01_2_procedure_code AS procedure_code, count(*) FILTER (WHERE clp02_claim_status = '4') / count(*) AS denial_rate FROM gold.line_835 WHERE bpr16_effective_date >= DATE '2026-09-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 20" --table result

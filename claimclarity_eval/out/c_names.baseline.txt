@@ -1,0 +1,13 @@
+# product /home/user/cc/.claude/worktrees/baseline/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] sql "SELECT count(*) AS claim_payments FROM gold.claim_835 WHERE n1_pr_payer_name = 'Humana'"
+-------- tool result to the model (125 chars, 0.037 s, query seconds used 0.0):
+{"columns": ["claim_payments"], "rows": [[0]], "row_count": 1, "truncated": false, "row_limit": 1000, "time_seconds": 0.0118}
+
+======== [2] sql "SELECT n1_pr_payer_name AS payer, count(*) AS claim_payments FROM gold.claim_835 WHERE n1_pr_payer_name IN ('Aetna', 'Cigna', 'Humana') GROUP BY 1"
+-------- tool result to the model (146 chars, 0.027 s, query seconds used 0.0):
+{"columns": ["payer", "claim_payments"], "rows": [["Aetna", 2257]], "row_count": 1, "truncated": false, "row_limit": 1000, "time_seconds": 0.0256}
+
+======== [3] lookup n1_pr_payer_name "Humana"
+-------- tool result to the model (917 chars, 1.144 s, query seconds used 0.0):
+{"column": "n1_pr_payer_name", "view": "gold.payment_835", "matches": [{"value": "HUMANA", "rows": 2160, "score": 1.0}, {"value": "HUMANA ", "rows": 791, "score": 0.971}, {"value": "HUMANA.", "rows": 750, "score": 0.971}, {"value": "HUMANA MILITARY", "rows": 2143, "score": 0.95}, {"value": "HUMANA INC", "rows": 2119, "score": 0.95}, {"value": "HUMANA INSURANCE COMPANY", "rows": 2017, "score": 0.95}, {"value": "HUMANA HEALTH PLAN INC", "rows": 1852, "score": 0.95}, {"value": "HUMANA MEDICARE ADVANTAGE", "rows": 1714, "score": 0.95}, {"value": "HUMANA GOLD PLUS", "rows": 1583, "score": 0.95}, {"value": "HUMANA CLAIMS OFFICE", "rows": 1508, "score": 0.95}], "close_matches_not_shown": 28, "note": "Use exact values from 'matches' in filters. If several fit the question, use all of them and say which in the answer. close_matches_not_shown counts close values beyond these: find them with sql when they matter."}

@@ -1,0 +1,3 @@
+sql "SELECT count(*) AS claim_payments FROM gold.claim_835 WHERE n1_pr_payer_name = 'Humana'"
+sql "SELECT n1_pr_payer_name AS payer, count(*) AS claim_payments FROM gold.claim_835 WHERE n1_pr_payer_name IN ('Aetna', 'Cigna', 'Humana') GROUP BY 1"
+lookup n1_pr_payer_name "Humana"

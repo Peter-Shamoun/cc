@@ -1,0 +1,5 @@
+# product /home/user/cc/dna.app.claimclarity | lake /home/user/cc/claimclarity_eval/lake | per-query 60 s | per-question 180 s | memory 2GB (LakeViews default)
+
+======== [1] sql "SELECT * FROM gold.carc_code WHERE cas_reason_code IN ('45', '16', '29')"
+-------- tool result to the model (460 chars, 0.032 s, query seconds used 0.0):
+{"columns": ["cas_reason_code", "description", "is_denial_reason", "denial_category"], "rows": [["16", "Claim/service lacks information or has submission/billing error(s).", true, "information"], ["29", "The time limit for filing has expired.", true, "timely_filing"], ["45", "Charge exceeds fee schedule/maximum allowable or contracted/legislated fee arrangement.", false, null]], "row_count": 3, "truncated": false, "row_limit": 1000, "time_seconds": 0.0057}

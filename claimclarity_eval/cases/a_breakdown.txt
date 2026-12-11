@@ -1,0 +1,2 @@
+answer --sql "SELECT n1_pr_payer_name AS payer, count(*) AS denied_claim_payments, sum(clp03_total_charge) AS denied_charge FROM gold.claim_835 WHERE clp02_claim_status = '4' AND bpr16_effective_date >= DATE '2026-09-01' GROUP BY 1" --table result
+say "The table lists every payer with denials. Together they had 999,999 denied claim payments worth \$123.45."

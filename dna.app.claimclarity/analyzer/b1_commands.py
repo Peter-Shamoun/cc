@@ -185,14 +185,15 @@ class B1Run:
         if not text.strip():
             raise ToolError("say needs the answer text to show the user")
         shown = self.drafted_answer.shown_digest
-        if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS and WHOLE_TABLE_CLAIM.search(text):
-            raise ToolError(whole_table_claim_rejected(shown))
+        problems = ([whole_table_claim_rejected(shown)] if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS
+                    and WHOLE_TABLE_CLAIM.search(text) else [])
         if self.rejected_say_count < SAY_CHECKS_BEFORE_ACCEPTING:
-            problems = unsupported_statements(text, *checked_table(self.drafted_answer))
+            problems += unsupported_statements(text, *checked_table(self.drafted_answer))
             if problems:
                 self.rejected_say_count += 1
-                raise ToolError("rewrite the answer: these statements are not supported by the result:\n- "
-                                + "\n- ".join(problems))
+        if problems:
+            raise ToolError("rewrite the answer: these statements are not supported by the result:\n- "
+                            + "\n- ".join(problems))
         self.final = replace(self.drafted_answer, text=text)
         return {"recorded": True}
 

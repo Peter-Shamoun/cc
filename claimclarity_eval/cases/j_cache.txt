@@ -1,0 +1,2 @@
+sql "SELECT cas_reason_code, count(*) AS adjustments FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
+sql "SELECT cas_reason_code, count(*) AS adjustments FROM gold.adjustment_835 GROUP BY 1 ORDER BY 2 DESC"
