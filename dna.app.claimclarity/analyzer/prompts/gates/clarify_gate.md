@@ -12,7 +12,7 @@ supply. A question covered by a default reading in the business definitions is s
 knowing which numbers the user wants.
 Do not ask when the user's words, the conversation, or a business definition below already settle it; about
 presentation alone (sort order, columns, chart, number of rows, exporting or downloading a result already shown);
-when a defensible reading exists to recommend, do not ask, the analyst states it; or about the time window when none is named (all the
+when a defensible reading exists to recommend, do not ask, the analyst states it; or about the time window when none is named (the default readings below give it; otherwise all the
 data is meant). A message that asks for no data at all (a greeting, thanks) needs no question.
 Ask only about what to measure, including what a filter or exclusion the user named covers, never about counting
 conventions. Once the question names its measure, the conventions settle the rest: rows counted as the gold tables define them (one per event, nothing netted),

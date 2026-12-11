@@ -11,6 +11,8 @@ from analyzer.config import TABLE_PREVIEW_ROWS, AnalyzerConfig
 from analyzer.gold_schema import data_coverage_line
 from analyzer.prompt_files import fill_prompt, load_prompt
 from analyzer.table_claims import WHOLE_TABLE_CLAIM, table_shows, whole_table_claim_rejected
+from analyzer.result_facts import column_facts, row_objects, sorted_by
+from analyzer.say_check import unsupported_statements
 from analyzer.tools import ToolError, ToolLayer, clarification_request
 
 B1_CONFIG = AnalyzerConfig()
@@ -23,11 +25,12 @@ CHART_KEYS = ("type", "x", "y", "series", "title")
 CHART_MAX_POINTS, CHART_MAX_SERIES, CHART_TITLE_MAX, CHART_MAX_PER_ANSWER = 2000, 10, 120, 2
 TABLE_RESULT = "result"
 TABLE_TITLE_MAX = 120
+SAY_CHECKS_BEFORE_ACCEPTING = 2
 SINGLE_VALUE_TABLE_DROPPED = "not shown: one row and one column only repeats the text"
 FINAL_ROW_LIMIT_NOTE = load_prompt("agent/tool_result_final_row_limit_note.md")
 LOOKUP_NOTE = load_prompt("agent/tool_result_lookup_note.md")
 ANSWER_NOTE = load_prompt("agent/tool_result_answer_note.md")
-RATE_COLUMN_NAME = re.compile(r"(?:^|_)(rate|share|pct|percent|percentage|ratio)(?:_|$)")
+RATE_COLUMN_NAME = re.compile(r"(?:^|_)(rate|share|pct|percent|percentage|ratio)(?:_|$)", re.IGNORECASE)
 _CONTINUATION_START = re.compile(
     r"^\s*(and|but|also|now|then|ok(ay)?|so|just|only|same|instead|what about|how about|drill|break|split|filter|"
     r"narrow|sort|rank|order|exclude|include|without|compare|show (me )?(only|just|the same|those|them|it))\b",
@@ -77,6 +80,7 @@ class B1Run:
         self.final: FinalRecord | None = None
         self.drafted_answer: FinalRecord | None = None
         self._final_command_lock = threading.Lock()
+        self.rejected_say_count = 0
         self.previous_turn = previous_turn
         self.continues_previous_answer = previous_turn is not None and continues_previous_answer(question)
 
@@ -158,10 +162,15 @@ class B1Run:
         self.drafted_answer = FinalRecord("answer", "", sql=sql, result_warnings=warnings, charts=charts,
                                           table_sql=shown_sql, table_title=title or None, digest=digest,
                                           shown_digest=shown)
-        table_note = ({"rows": shown["row_count"], "columns": shown["columns"],
-                       **({"first_rows": shown["rows"]} if shown is not digest else {})} if shown is not None
+        table_note = ({"rows": shown["row_count"], "columns": shown["columns"]} if shown is not None
                       else SINGLE_VALUE_TABLE_DROPPED if table is not None or table_sql is not None else "none")
-        return {"result": {"columns": digest["columns"], "rows": digest["rows"], "row_count": digest["row_count"]},
+        seen = shown or digest
+        rows_the_user_sees = row_objects(seen["columns"], seen["all_rows"][:TABLE_PREVIEW_ROWS])
+        row_count = true_row_count(seen)
+        return {"rows_the_user_sees": rows_the_user_sees, "row_count": row_count,
+                "rows_not_shown_here": row_count - len(rows_the_user_sees),
+                "column_facts": column_facts(seen["columns"], seen["all_rows"]),
+                "sorted_by": sorted_by(seen["columns"], seen["all_rows"]),
                 "warnings": warnings, "table": table_note,
                 "note": ANSWER_NOTE + (" " + FINAL_ROW_LIMIT_NOTE if digest.get("hit_row_limit") else ""),
                 **({"hit_row_limit": True, "total_row_count": digest.get("total_row_count")}
@@ -178,6 +187,12 @@ class B1Run:
         shown = self.drafted_answer.shown_digest
         if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS and WHOLE_TABLE_CLAIM.search(text):
             raise ToolError(whole_table_claim_rejected(shown))
+        if self.rejected_say_count < SAY_CHECKS_BEFORE_ACCEPTING:
+            problems = unsupported_statements(text, *checked_table(self.drafted_answer))
+            if problems:
+                self.rejected_say_count += 1
+                raise ToolError("rewrite the answer: these statements are not supported by the result:\n- "
+                                + "\n- ".join(problems))
         self.final = replace(self.drafted_answer, text=text)
         return {"recorded": True}
 
@@ -247,6 +262,22 @@ def checked_chart_choices(chart, columns: list[str], rows: list) -> list[dict]:
     if len({choice["y"] for choice in checked}) != len(checked):
         raise ToolError("--chart charts must have different y columns: one chart per measure")
     return checked
+
+
+def true_row_count(digest: dict) -> int:
+    return digest.get("total_row_count", digest["row_count"])
+
+
+def checked_table(drafted: FinalRecord) -> tuple[list[str], list, int]:
+    digest, shown = drafted.digest, drafted.shown_digest
+    if shown is None or shown is digest:
+        return digest["columns"], digest["all_rows"], true_row_count(digest)
+    digest_columns = [column if column not in shown["columns"] else f"{column} (final SQL)"
+                      for column in digest["columns"]]
+    blank_shown, blank_digest = [None] * len(shown["columns"]), [None] * len(digest_columns)
+    rows = [list(row) + blank_digest for row in shown["all_rows"]] + [blank_shown + list(row)
+                                                                      for row in digest["all_rows"]]
+    return shown["columns"] + digest_columns, rows, true_row_count(shown)
 
 
 def checked_chart_choice(chart, columns: list[str], rows: list) -> dict:

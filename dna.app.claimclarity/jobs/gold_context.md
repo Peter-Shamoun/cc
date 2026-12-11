@@ -521,8 +521,8 @@ plan dates and the insured person have no column: call refuse.
 <!-- end -->
 - **Return only the columns asked for**, in the order asked, one row per group. Do not add the value you
   filtered on (the code, name, number, ... given in the question) as an output column, and add no other helpful
-  extras: no key (`..._uid`), no `file_id`, unless the question asks for it. No ORDER BY or LIMIT unless the
-  question asks for a ranking or a top N.
+  extras: no key (`..._uid`), no `file_id`, unless the question asks for it. Order a breakdown by its main
+  measure descending and a trend by its date ascending; LIMIT only for a top N.
 
 # Not in gold (escalate)
 
