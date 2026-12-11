@@ -1,4 +1,4 @@
-from analyzer.result_facts import column_facts, row_objects, sorted_by
+from analyzer.result_facts import ascending_date_column, column_facts, row_objects, sorted_by
 
 COLUMNS = ["payer", "claims", "charges"]
 ROWS = [["AETNA", 10, 500.5], ["IBC", 30, 200.0], ["CIGNA", 20, 900.25]]
@@ -28,3 +28,11 @@ def test_sorted_by_names_the_first_monotonic_numeric_or_date_column():
 
 def test_row_objects_pair_columns_with_values():
     assert row_objects(COLUMNS, ROWS[:1]) == [{"payer": "AETNA", "claims": 10, "charges": 500.5}]
+
+
+def test_ascending_date_column_names_the_first_non_decreasing_date_column():
+    from datetime import date
+    assert ascending_date_column(["month", "paid"], [[date(2024, 1, 1), 5], [None, 4], [date(2024, 2, 1), 3]]) == "month"
+    assert ascending_date_column(["month", "paid"], [["2024-02-01", 5], ["2024-01-01", 3]]) is None
+    assert ascending_date_column(COLUMNS, sorted(ROWS)) is None
+    assert ascending_date_column(["payer", "month"], [["B", "2024-01"], ["A", "2024-01"], ["C", "2024-03"]]) == "month"
