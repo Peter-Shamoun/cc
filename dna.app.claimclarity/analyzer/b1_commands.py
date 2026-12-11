@@ -7,9 +7,10 @@ from dataclasses import dataclass, replace
 from analyzer.sql_guard import GuardError
 
 from analyzer.answer import AnalyzerAnswer
-from analyzer.config import AnalyzerConfig
+from analyzer.config import TABLE_PREVIEW_ROWS, AnalyzerConfig
 from analyzer.gold_schema import data_coverage_line
 from analyzer.prompt_files import fill_prompt, load_prompt
+from analyzer.table_claims import WHOLE_TABLE_CLAIM, table_shows, whole_table_claim_rejected
 from analyzer.tools import ToolError, ToolLayer, clarification_request
 
 B1_CONFIG = AnalyzerConfig()
@@ -160,7 +161,8 @@ class B1Run:
                 "note": ANSWER_NOTE + (" " + FINAL_ROW_LIMIT_NOTE if digest.get("hit_row_limit") else ""),
                 **({"hit_row_limit": True, "total_row_count": digest.get("total_row_count")}
                    if digest.get("hit_row_limit") else {}),
-                **({"chart": chart["type"]} if chart else {})}
+                **({"chart": chart["type"]} if chart else {}),
+                **({"table_shows": table_shows(shown)} if shown is not None else {})}
 
     def command_say(self, text: str) -> dict:
         self._require_no_final()
@@ -168,6 +170,9 @@ class B1Run:
             raise ToolError("say needs a result: run answer --sql \"SELECT ...\" first")
         if not text.strip():
             raise ToolError("say needs the answer text to show the user")
+        shown = self.drafted_answer.shown_digest
+        if shown is not None and shown["row_count"] > TABLE_PREVIEW_ROWS and WHOLE_TABLE_CLAIM.search(text):
+            raise ToolError(whole_table_claim_rejected(shown))
         self.final = replace(self.drafted_answer, text=text)
         return {"recorded": True}
 
