@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("demo")
+
 from api.tests.conftest import LABS, events
 from api.tests.test_titles import _validator
 

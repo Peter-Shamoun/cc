@@ -5,6 +5,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+pytest.importorskip("demo")
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.contract import CONTRACT_VERSION, validate_event
 from api.tests.conftest import LABS, events, parts

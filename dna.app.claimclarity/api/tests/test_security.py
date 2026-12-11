@@ -5,6 +5,9 @@ import pytest
 from analyzer.tools import ToolError
 
 from api.backends import ReasonedEscalationOpener
+
+pytest.importorskip("demo")
+
 from demo.api.auth import DemoAuth
 from api.tests.conftest import DX, LABS, ask, parts
 

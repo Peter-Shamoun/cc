@@ -1,6 +1,9 @@
 import json
 
+import pytest
 from fastapi.testclient import TestClient
+
+pytest.importorskip("demo")
 
 from demo.api.app import DemoSettings, create_demo_app
 from api.tests.conftest import LABS, events

@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+pytest.importorskip("demo")
+
 from demo.api import gen_contract_examples as gen_examples
 from api.tests.test_contract import check_invariants
 

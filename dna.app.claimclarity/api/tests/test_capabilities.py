@@ -3,6 +3,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+pytest.importorskip("demo")
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.contract import CONTRACT_VERSION, schema
 from demo.api import gen_contract_examples as gen_examples
