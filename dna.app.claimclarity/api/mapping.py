@@ -248,10 +248,11 @@ def answer_parts(answer: AnalyzerAnswer, principal: Principal, downloads: Downlo
             parts.append({"type": "file", "id": new_id("p_"), "fileId": dl.id, "name": dl.name,
                           "mime": "text/csv", "sizeBytes": len(dl.csv_bytes()), "rowCount": len(rows),
                           "previewable": True, "sensitivity": sensitivity})
-        chart = chart_for(answer.chart, cols, rows) if answer.chart else None
-        if chart:
-            chart["tablePartId"] = table["id"]
-            parts.append(chart)
+        for choice in answer.charts:
+            chart = chart_for(choice, cols, rows)
+            if chart:
+                chart["tablePartId"] = table["id"]
+                parts.append(chart)
     if answer.assumptions:
         parts.append({"type": "callout", "id": new_id("p_"), "variant": "assumption", "title": "Assumptions",
                       "items": [{"id": new_id("a_"), "text": str(a), "editable": True} for a in answer.assumptions]})

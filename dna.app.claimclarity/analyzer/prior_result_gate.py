@@ -204,5 +204,5 @@ class PriorResultGate:
                  chart["type"] if chart else "-", elapsed_ms)
         title = (chart or {}).get("title") or table["title"]
         return AnalyzerAnswer(kind="answer", text=text, sql=table["sql"], rows=rows, columns=columns,
-                              model=self.model_label, audit=list(audit or []), chart=chart,
+                              model=self.model_label, audit=list(audit or []), charts=[chart] if chart else [],
                               table={"title": title, "sql": table["sql"], "columns": columns, "rows": rows})

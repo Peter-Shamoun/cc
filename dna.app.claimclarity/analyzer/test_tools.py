@@ -112,6 +112,18 @@ def test_answer_no_longer_takes_the_text():
     assert parse_command_line('say "x"') == ("say", {"text": "x"})
 
 
+def test_an_answer_can_chart_two_measures_of_its_result():
+    from analyzer.command_line import parse_command_line
+    run = B1Run(InMemoryOpener(["EXAMPLE A", "EXAMPLE B"]))
+    command, arguments = parse_command_line(
+        'answer --sql "SELECT n1_pr_payer_name, count(*) AS claims, count(*) / 2 AS share FROM gold.claim_835 '
+        'GROUP BY 1 ORDER BY 1" --chart \'[{"type": "bar", "x": "n1_pr_payer_name", "y": "claims"}, '
+        '{"type": "bar", "x": "n1_pr_payer_name", "y": "share"}]\'')
+    assert run.run_command(command, arguments)["charts"] == ["bar", "bar"]
+    run.run_command("say", {"text": "Two payers."})
+    assert [chart["y"] for chart in run.final_answer("m").charts] == ["claims", "share"]
+
+
 def test_coverage_is_read_live_by_a_command():
     run = B1Run(InMemoryOpener(["EXAMPLE A"]))
     assert run.run_command("coverage", {}) == {"coverage": "This customer's data has no dated rows."}

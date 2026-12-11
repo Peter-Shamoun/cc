@@ -19,5 +19,5 @@ class AnalyzerAnswer:
     usage: dict = field(default_factory=dict)
     audit: list = field(default_factory=list)
     questions: list = field(default_factory=list)
-    chart: dict | None = None
+    charts: list[dict] = field(default_factory=list)
     table: dict | None = None
