@@ -69,11 +69,13 @@ def test_a_decision_the_table_cannot_satisfy_is_rejected(bad):
         applied(decision(**bad), TABLE)
 
 
-def test_a_table_cut_at_the_preview_limit_is_not_resorted_but_can_be_plotted_as_shown():
-    partial = {**TABLE, "row_count": 500, "complete": False}
-    with pytest.raises(PriorResultRejected):
-        applied(decision(sort_by="denial_rate"), partial)
-    assert applied(decision(chart={"type": "bar", "x": "service_month", "y": "denial_rate"}), partial)[2]
+def test_a_table_cut_at_the_preview_limit_is_not_offered_to_the_gate():
+    complete = {key: value for key, value in TABLE.items() if key != "question"}
+    partial = {**complete, "row_count": 500, "complete": False}
+    assert not PriorResultGate.applies_to([{"question": "Denial trend?", "table": partial}])
+    assert PriorResultGate.applies_to([{"question": "Denial trend?", "table": complete}])
+    assert earlier_tables([{"question": "a", "table": complete}, {"question": "b", "table": partial}]) == \
+        [{**complete, "question": "a"}]
 
 
 def test_declined_failed_or_invalid_decisions_fall_through_to_b1():
