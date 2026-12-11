@@ -9,9 +9,10 @@ from sqlglot import exp
 from analyzer import tools as tool_layer
 
 NAME_COLUMN_SOURCES = {"n1_pr_payer_name": "gold.payment_835", "nm1_pr_payer_name": "gold.claim_837"}
-SIMILAR_VALUES_SHOWN = 8
+SIMILAR_VALUES_CONSIDERED = 8
+CANDIDATES_SHOWN = 10
 
-_stored_values: dict[tuple[str, str, str], frozenset[str] | None] = {}
+_stored_values: dict[tuple[str, str, str], dict[str, int] | None] = {}
 _stored_values_lock = threading.Lock()
 
 
@@ -41,7 +42,7 @@ def _name_column(node) -> tuple[str, bool] | None:
     return None
 
 
-def stored_values(tools: tool_layer.ToolLayer, column: str) -> frozenset[str] | None:
+def stored_values(tools: tool_layer.ToolLayer, column: str) -> dict[str, int] | None:
     key = (str(tools.session.customer), str(tools.session.version), column)
     with _stored_values_lock:
         if key not in _stored_values:
@@ -49,28 +50,32 @@ def stored_values(tools: tool_layer.ToolLayer, column: str) -> frozenset[str] | 
         return _stored_values[key]
 
 
-def _read_stored_values(tools: tool_layer.ToolLayer, column: str) -> frozenset[str] | None:
+def _read_stored_values(tools: tool_layer.ToolLayer, column: str) -> dict[str, int] | None:
     relation = NAME_COLUMN_SOURCES[column]
     if relation not in tools.list_relations(charge=False) or column not in tools.columns_of(relation):
         return None
     with tools._borrowed_connection() as connection:
         rows = tool_layer.execute_with_time_limit(
-            connection, f"SELECT DISTINCT {column} FROM {relation} WHERE {column} IS NOT NULL",
+            connection, f"SELECT {column}, count(*) FROM {relation} WHERE {column} IS NOT NULL GROUP BY 1",
             tools.config.time_limit_seconds).fetchall()
-    return frozenset(str(value) for (value,) in rows)
+    return {str(value): rows_count for value, rows_count in rows}
 
 
-def unknown_name_message(column: str, literal: str, values: frozenset[str], *,
+def unknown_name_message(column: str, literal: str, values: dict[str, int], *,
                          case_insensitive: bool = False) -> str | None:
-    folded = literal.lower()
-    if literal in values or (case_insensitive and folded in {value.lower() for value in values}):
+    folded = literal.strip().lower()
+    if literal in values or (case_insensitive and literal.lower() in {value.lower() for value in values}):
         return None
-    containing = sorted((value for value in values if folded in value.lower()),
-                        key=lambda value: (-difflib.SequenceMatcher(None, folded, value.lower()).ratio(), value))
-    by_folded = {value.lower(): value for value in sorted(values) if folded not in value.lower()}
-    close = [by_folded[match] for match in difflib.get_close_matches(
-        folded, by_folded, n=SIMILAR_VALUES_SHOWN)]
-    similar = (containing + close)[:SIMILAR_VALUES_SHOWN]
-    listed = ", ".join(f"'{value}'" for value in similar) or "none"
-    return (f"no {column} equals '{literal}'. Stored values that contain it: {listed}. "
-            "Filter on the exact stored values (all that fit), and say which you used.")
+    candidates = [value for value in values if folded in value.lower()]
+    label = "Stored values that contain it"
+    if not candidates:
+        close = set(difflib.get_close_matches(folded, {value.lower() for value in values}, n=SIMILAR_VALUES_CONSIDERED))
+        candidates = [value for value in values if value.lower() in close]
+        label = "Closest stored values"
+    candidates.sort(key=lambda value: (-values[value], value))
+    listed = ", ".join(f"'{value}' ({values[value]} rows)" for value in candidates[:CANDIDATES_SHOWN]) or "none"
+    if len(candidates) > CANDIDATES_SHOWN:
+        listed += f" and {len(candidates) - CANDIDATES_SHOWN} more"
+    return (f"no {column} equals '{literal}'. {label}: {listed}. "
+            "These are different stored spellings, each with its own rows: "
+            f"run lookup {column} \"{literal}\" for the full list, filter on every value that fits, and say which you used.")
