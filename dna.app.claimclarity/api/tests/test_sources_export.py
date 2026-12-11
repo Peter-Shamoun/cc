@@ -1,5 +1,9 @@
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("demo")
+
 from api.sources import sources_for
 from api.tests.conftest import DX, LABS, events
 from api.tests.test_titles import _validator

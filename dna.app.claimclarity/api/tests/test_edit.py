@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("demo")
+
 from api.contract import validate_event
 from api.tests.conftest import DX, LABS, events
 

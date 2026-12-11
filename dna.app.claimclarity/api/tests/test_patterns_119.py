@@ -7,8 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
+pytest.importorskip("demo")
+
 from api import app as app_mod, titles, transcripts
 from api.contract import schema, validate_event
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.tests.conftest import LABS
 

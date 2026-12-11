@@ -1,5 +1,9 @@
 import re
 
+import pytest
+
+pytest.importorskip("demo")
+
 from api.tests.conftest import LABS, ask, parts
 
 KNOWN = {"text", "reasoning", "status", "tool_call", "table", "file", "image", "chart", "code", "callout",

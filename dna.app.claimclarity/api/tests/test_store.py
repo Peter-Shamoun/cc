@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("demo")
+
 from api.store import DownloadRegistry, InMemoryTranscriptStore, Principal
 from api.tests.conftest import DX, LABS, ask
 

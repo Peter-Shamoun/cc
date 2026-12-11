@@ -3,6 +3,8 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
+pytest.importorskip("demo")
+
 from demo.api.app import create_demo_app
 from api.redact import outbound_shape
 

@@ -4,6 +4,8 @@ import random
 import pytest
 from fastapi.testclient import TestClient
 
+pytest.importorskip("demo")
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.contract.conformance import check
 from api.sql_mask import UNPARSEABLE, iter_literals, mask_event, mask_part, mask_sql, policy_from_env

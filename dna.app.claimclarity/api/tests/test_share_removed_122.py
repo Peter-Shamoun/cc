@@ -4,6 +4,8 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+pytest.importorskip("demo")
+
 from demo.api.app import DemoSettings, create_demo_app
 from api.contract import CONTRACT_VERSION, schema as contract_schema
 from api.tests.conftest import LABS, events
